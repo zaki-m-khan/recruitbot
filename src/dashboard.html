@@ -38,6 +38,18 @@
 
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 
+  /* Hairline grid: 1px gaps over a line-coloured background read as borders
+     without breaking when the columns reflow. */
+  .sys {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
+    gap: 1px; background: var(--line); border: 1px solid var(--line);
+    border-radius: 10px; overflow: hidden;
+  }
+  .sys > div { background: var(--panel); padding: 9px 13px; }
+  .sys .k { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; }
+  .sys .v { font-size: 15px; font-weight: 560; font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .sys .s { color: var(--muted); font-size: 11px; }
+
   .chart { display: flex; align-items: flex-end; gap: 4px; height: 90px; padding: 12px 14px; }
   .chart .bar { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
   .chart .bar:hover { opacity: 1; }
@@ -106,6 +118,9 @@
 
   <div class="cards" id="cards"></div>
 
+  <h2>System</h2>
+  <div class="sys" id="sys"></div>
+
   <h2>Alerts per day (14d)</h2>
   <div class="panel">
     <div class="chart" id="chart"></div>
@@ -169,13 +184,33 @@ function ago(ms) {
 }
 const dur = ms => ms == null ? '—' : ms < 90000 ? Math.round(ms / 1000) + 's' : Math.round(ms / 60000) + 'm';
 
+function bytes(n) {
+  if (n == null) return '—';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = n, i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return (v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)) + ' ' + u[i];
+}
+
+function secs(s) {
+  if (s == null) return '—';
+  if (s < 60) return Math.round(s) + 's';
+  if (s < 3600) return Math.round(s / 60) + 'm';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ' + Math.round((s % 3600) / 60) + 'm';
+  return Math.floor(s / 86400) + 'd ' + Math.round((s % 86400) / 3600) + 'h';
+}
+
 async function loadStats() {
   const s = await api('/api/stats');
   document.getElementById('cards').innerHTML = [
     ['Open roles', nf(s.open), 'not yet applied or closed'],
     ['Matched total', nf(s.matched), 'passed the filter'],
     ['Alerts 24h', nf(s.alerts24h), nf(s.alerts7d) + ' this week'],
-    ['Detection p50', dur(s.latency.p50), 'p90 ' + dur(s.latency.p90)],
+    // Backfill is excluded from the percentiles (see store.latencyProfile) but
+    // shown, because a rising count means a board is churning.
+    ['Detection p50', dur(s.latency.p50),
+      'p90 ' + dur(s.latency.p90) + ' · ' + nf(s.latency.samples) + ' samples'
+        + (s.latency.backfilled ? ' · ' + nf(s.latency.backfilled) + ' backfill excl.' : '')],
     ['Sources live', nf(s.sourcesActive), s.sourcesDisabled + ' disabled'],
     ['Postings scanned', nf(s.postingsTracked), 'across all boards'],
   ].map(([l, n, sub]) =>
@@ -262,6 +297,59 @@ function wireRows() {
   });
 }
 
+async function loadStatus() {
+  const s = await api('/api/status');
+  const cell = (k, v, sub, cls) =>
+    `<div><div class="k">${esc(k)}</div><div class="v ${cls || ''}">${esc(v)}</div>
+     <div class="s">${esc(sub ?? '')}</div></div>`;
+
+  // Last successful parse is the headline. `systemctl is-active` would say
+  // "running" for a daemon that has been polling into the void for an hour;
+  // this is the number that would actually catch that.
+  const since = s.polling.lastSuccessAt ? (s.serverTime - s.polling.lastSuccessAt) / 1000 : null;
+  const pollCls = since == null ? 'bad' : since < 150 ? 'ok' : since < 600 ? 'warn' : 'bad';
+  const dark = s.polling.neverSucceeded;
+
+  const mem = s.host.memory;
+  const disk = s.host.disk;
+  const sch = s.polling.scheduler ?? {};
+
+  const out = [
+    cell('Last poll', since == null ? 'never' : secs(since) + ' ago',
+      dark ? dark + ' never succeeded' : 'across all sources', pollCls),
+    cell('Daemon up', secs(s.process.uptimeS),
+      'start #' + s.process.starts + (s.process.dryRun ? ' · DRY RUN' : '')),
+    // If nothing is supervising the process, a crash is permanent. Worth
+    // saying out loud rather than leaving to be inferred.
+    cell('Supervisor', s.process.supervised ? 'systemd' : 'none',
+      s.process.supervised ? 'restarts on crash' : 'will NOT restart on crash',
+      s.process.supervised ? 'ok' : 'bad'),
+    cell('Host up', secs(s.host.uptimeS), s.host.hostname),
+    cell('Memory', (mem.usedPct ?? '—') + '%',
+      bytes(mem.available) + ' free of ' + bytes(mem.total),
+      mem.usedPct >= 92 ? 'bad' : mem.usedPct >= 82 ? 'warn' : ''),
+    cell('Swap', mem.swapTotal ? bytes(mem.swapUsed) : 'none',
+      mem.swapTotal ? 'of ' + bytes(mem.swapTotal) : 'no spill room',
+      mem.swapTotal ? '' : 'warn'),
+    cell('Disk', disk ? disk.usedPct + '%' : '—',
+      disk ? bytes(disk.free) + ' free' : 'unavailable',
+      disk && disk.usedPct >= 92 ? 'bad' : disk && disk.usedPct >= 85 ? 'warn' : ''),
+    cell('Process', bytes(s.process.rss), 'rss · node ' + s.process.node + ' · pid ' + s.process.pid),
+    cell('Scheduler', nf(sch.sources) + ' sources',
+      (sch.inFlight ?? 0) + ' in flight · ' + (sch.backedOff ?? 0) + ' backing off',
+      sch.overdue > 5 ? 'warn' : ''),
+  ];
+
+  // os.loadavg() is all zeros on Windows, so showing it there is noise.
+  if (s.host.load.some(n => n > 0)) {
+    out.push(cell('Load', s.host.load[0].toFixed(2),
+      s.host.load.slice(1).map(n => n.toFixed(2)).join(' · ') + ' · ' + s.host.cpus + ' cpu',
+      s.host.load[0] > s.host.cpus ? 'warn' : ''));
+  }
+
+  document.getElementById('sys').innerHTML = out.join('');
+}
+
 async function loadSources() {
   const { sources } = await api('/api/sources');
   const bad = sources.filter(s => s.disabled || s.consecutive_failures > 0).length;
@@ -293,7 +381,7 @@ async function refresh({ force = false } = {}) {
   // forever and look broken.
   if (document.hidden && !force) return;
   try {
-    await Promise.all([loadStats(), loadPostings(), loadActivity(), loadSources()]);
+    await Promise.all([loadStats(), loadStatus(), loadPostings(), loadActivity(), loadSources()]);
   } catch (err) {
     document.getElementById('live').style.background = 'var(--bad)';
     document.getElementById('livetext').textContent = 'disconnected';

@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { STATUSES } from './store.js';
+import { systemStatus } from './system.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -100,7 +101,7 @@ export function createDashboardServer({ store, settings, scheduler = null, logge
       if (path === '/api/stats' && req.method === 'GET') {
         const day = Date.now() - 86_400_000;
         const week = Date.now() - 7 * 86_400_000;
-        const lat = store.latencySamples(week).sort((a, b) => a - b);
+        const { samples: lat, backfilled } = store.latencyProfile(week);
         const pct = (p) => (lat.length ? lat[Math.min(lat.length - 1, Math.floor(lat.length * p))] : null);
         const counts = store.counts();
 
@@ -112,7 +113,7 @@ export function createDashboardServer({ store, settings, scheduler = null, logge
           open: store.trackedCount('open'),
           alerts24h: store.alertsSince(day).filter((a) => a.kind !== 'health').length,
           alerts7d: store.alertsSince(week).filter((a) => a.kind !== 'health').length,
-          latency: { p50: pct(0.5), p90: pct(0.9), samples: lat.length },
+          latency: { p50: pct(0.5), p90: pct(0.9), samples: lat.length, backfilled },
           statuses: store.statusBreakdown(),
           families: store.familyBreakdown(),
           scheduler: scheduler?.stats() ?? null,
@@ -126,6 +127,12 @@ export function createDashboardServer({ store, settings, scheduler = null, logge
 
       if (path === '/api/sources' && req.method === 'GET') {
         return json(res, 200, { sources: store.sourceHealth() });
+      }
+
+      // Host and process vitals. Deliberately behind the same auth as
+      // everything else — it discloses hostname, uptime and disk usage.
+      if (path === '/api/status' && req.method === 'GET') {
+        return json(res, 200, await systemStatus({ store, settings, scheduler }));
       }
 
       if (path === '/api/postings' && req.method === 'GET') {

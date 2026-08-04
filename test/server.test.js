@@ -143,6 +143,61 @@ describe('dashboard api', () => {
     assert.equal(body.sources[0].id, 'greenhouse:acme');
   });
 
+  test('backfill is excluded from the latency percentiles but still counted', async () => {
+    // The live database holds "latencies" of 98, 158, 193 and 4,324 days from
+    // rotation churn and newly-added boards. Seven such rows dragged p90 to 97
+    // days on a system that really detects in 31-110 seconds.
+    store.recordAlert('aaaaaa01', 45_000, 'instant');
+    store.recordAlert('aaaaaa02', 60_000, 'instant');
+    store.recordAlert('aaaaaa03', 193 * 86_400_000, 'instant');
+    try {
+      const { body } = await get('/api/stats');
+      assert.equal(body.latency.samples, 2, 'the 193-day row is not a detection measurement');
+      assert.equal(body.latency.backfilled, 1);
+      assert.ok(body.latency.p90 <= 60_000, `p90 was ${body.latency.p90}`);
+    } finally {
+      for (const fp of ['aaaaaa01', 'aaaaaa02', 'aaaaaa03']) {
+        store.db.prepare('DELETE FROM alerts WHERE fingerprint = ?').run(fp);
+      }
+    }
+  });
+
+  test('system status reports host, process and polling freshness', async () => {
+    const { status, body } = await get('/api/status');
+
+    assert.equal(status, 200);
+    assert.ok(body.host.hostname);
+    assert.ok(body.host.memory.total > 0);
+    assert.ok(body.host.uptimeS >= 0);
+    assert.equal(body.process.pid, process.pid);
+    assert.equal(body.process.node, process.version);
+
+    // The field the whole endpoint exists for: a daemon can be "active" in
+    // systemd while every adapter has been failing for an hour.
+    assert.equal(typeof body.polling.lastSuccessAt, 'number');
+    assert.equal(body.polling.neverSucceeded, 0);
+    assert.equal(body.polling.scheduler.sources, 1);
+  });
+
+  test('memory reporting prefers available over free', async () => {
+    // os.freemem() is MemFree on Linux, which excludes reclaimable page cache
+    // and would show a healthy box as permanently ~95% used.
+    const { body } = await get('/api/status');
+    assert.ok(body.host.memory.available > 0);
+    assert.ok(body.host.memory.available <= body.host.memory.total);
+    assert.ok(body.host.memory.usedPct >= 0 && body.host.memory.usedPct <= 100);
+  });
+
+  test('a source that has never parsed is counted, not hidden', async () => {
+    store.registerSource('lever:never', 'lever', 'never', 2);
+    try {
+      const { body } = await get('/api/status');
+      assert.equal(body.polling.neverSucceeded, 1);
+    } finally {
+      store.disableSource('lever:never', 'test cleanup');
+    }
+  });
+
   test('unknown routes 404', async () => {
     assert.equal((await get('/api/nope')).status, 404);
   });

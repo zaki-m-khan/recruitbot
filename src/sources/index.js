@@ -5,6 +5,8 @@ import * as lever from './lever.js';
 import * as ashby from './ashby.js';
 import * as workday from './workday.js';
 import * as smartrecruiters from './smartrecruiters.js';
+import * as amazon from './amazon.js';
+import * as eightfold from './eightfold.js';
 import * as simplify from './simplify.js';
 
 export const ADAPTERS = {
@@ -13,6 +15,8 @@ export const ADAPTERS = {
   ashby,
   workday,
   smartrecruiters,
+  amazon,
+  eightfold,
   simplify,
 };
 

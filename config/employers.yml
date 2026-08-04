@@ -1,0 +1,111 @@
+# Employers deliberately never polled, regardless of what discovery turns up.
+#
+# This is a CAREER filter, not a quality one. The bar is a standing return offer
+# for an AI & Data full-time role at EY: a posting is only worth an alert if it
+# would be a step up from that. Firms in the same professional-services tier are
+# a lateral move at best, and they publish enormous volumes of near-miss titles
+# ("Business Analyst", "Technical Consultant", "Strategy & Operations Consultant")
+# that match the taxonomy perfectly while being exactly the job already in hand.
+#
+# Measured before adding: these accounted for 15 of the first 67 alerts (22%),
+# from 5 boards out of 435. Two of them sat in tier 1.
+#
+# Entries are case-insensitive regexes matched against a target's `name` AND
+# `tenant`, so a single pattern covers "Accenture", "Accenture Federal Services"
+# and "Accenture Song".
+#
+# To un-exclude an employer, delete its line — nothing else needs changing, and
+# discovery will pick the board back up on the next run.
+exclude:
+  # --- Professional services / Big-4 tier ------------------------------------
+  # The EY floor. Includes EY itself so the aggregator cannot reintroduce it.
+  - '\baccenture\b'
+  - '\bdeloitte\b'
+  - '\bpwc\b|pricewaterhouse'
+  - '\bkpmg\b'
+  - 'ernst\s*&?\s*young|\bEY\b'
+  - '\bcapgemini\b'
+  - '\bcognizant\b'
+  - '\binfosys\b'
+  - '\bwipro\b'
+  - '\bTCS\b|tata consultancy'
+  - '\bHCL\b|hcltech'
+  - 'ltimindtree|\bmindtree\b'
+  - '\bgenpact\b'
+  - '\bslalom\b'
+  - 'NTT\s*data'
+  - '\bDXC\b'
+  - '\bkyndryl\b'
+  - '\batos\b'
+  - 'sopra steria'
+  - '\bEPAM\b'
+  - '\bglobant\b'
+  - '\bthoughtworks\b'
+  - 'ZS Associates'
+  - '\bguidehouse\b'
+  - 'huron consulting'
+  - 'alvarez\s*&?\s*marsal'
+  - 'FTI Consulting'
+  - '\bprotiviti\b'
+  - 'grant thornton'
+  - '\bBDO\b'
+  - '\bRSM\b'
+  - 'crowe LLP'
+  - '\bcapco\b'
+  - 'sia partners'
+  - 'west monroe'
+  - 'publicis sapient'
+  - '\bCGI\b'
+  - '\bunisys\b'
+  - '\bvirtusa\b'
+  - '\bmphasis\b'
+  - '\bcoforge\b'
+  - '\bhexaware\b'
+  - 'persistent systems'
+
+  # --- Staffing, body shops, contract placement ------------------------------
+  # These repost the same requisitions endlessly and are never a direct hire.
+  - '\bcollabera\b'
+  - 'integrated resources'
+  - '\broljobs\b'
+  - 'welo global'
+  - '\bTSMG\b'
+  - 'insight global'
+  - '\bteksystems\b'
+  - 'robert half'
+  - '\brandstad\b'
+  - '\badecco\b'
+  - '\bmanpower\b'
+  - '\bkforce\b'
+  - 'apex systems'
+  - '\baerotek\b'
+  - '\bactalent\b'
+  - 'judge group'
+  - '\bakkodis\b'
+  - '\bexperis\b'
+  - '\bmastech\b'
+  - '\bartech\b'
+  - '\bcompunnel\b'
+  - 'russell tobin'
+
+  # --- Job-repost aggregators ------------------------------------------------
+  # Not an employer. Reposts other companies' listings, which double-counts them
+  # and was the source of four of the seven non-US location leaks.
+  - 'jobs for humanity'
+
+  # --- Testing, inspection, construction and facilities services -------------
+  # High posting volume, no plausible AI/product/data new-grad path.
+  - '\beurofins\b'
+  - '\bSGS\b|g(é|e)n(é|e)rale de surveillance'
+  - 'turner\s*&?\s*townsend'
+  - '\bAECOM\b'
+  - '\bolsson\b'
+  - '\bsocotec\b'
+  - 'smiths detection'
+  - '\bWSP\b'
+  - '\barcadis\b'
+  - '\bstantec\b'
+  - 'tetra tech'
+
+  # --- Care / staffing-heavy services ----------------------------------------
+  - 'centria autism'

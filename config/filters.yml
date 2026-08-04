@@ -150,6 +150,16 @@ seniority_exclude:
   - '\blead\b(?!\s*generation)'
   - '\bII+\b'                      # II, III — level-2+ ladders
   - '\b(IV|V|VI)\b'
+  # Numeric ladders. Netflix titles roles "AI Engineer 6" / "Full-Stack Software
+  # Engineer 5", which the roman-numeral patterns above miss entirely, so senior
+  # Netflix roles were passing the filter once that adapter went in.
+  #
+  # Cut at 5 rather than 4: 5+ is unambiguously senior on any numeric ladder,
+  # while 3-4 can still be reachable, and the bias here is recall. Checked
+  # against the live corpus — it removes 0 of the 65 currently-matched postings
+  # and catches 19 distinct titles, all genuinely senior
+  # ("Analyst 5, Business Applications - Kinaxis [ 12+ years Experience ]").
+  - '\b(engineer|scientist|analyst|manager|designer|architect|developer|researcher)\s+[5-9]\b'
   - '\b[5-9]\+?\s*years'
   - '\b1[0-9]\+?\s*years'
 
@@ -600,3 +610,16 @@ locations:
     - '\bwisconsin\b'
     - '\bwyoming\b'
     - '\bD\.?C\.?\b'
+    # A "City, ST" tail is the strongest US signal there is, and it is what
+    # rescues the many US cities named after foreign ones. Without it these are
+    # all dropped as non-US: Melbourne FL (45 rows), West Athens CA, Vienna VA,
+    # Dublin OH, Dublin CA, Vancouver WA, Warsaw IN, Sydney CA, Panama City FL,
+    # West Jordan UT, New Lebanon IN, Belfast ME, Bristol VA, Athens GA/OH — and
+    # "Burlington, MA · Dublin, Ireland", where the US office is the whole point.
+    #
+    # Deliberately anchored on the COMMA. SmartRecruiters emits
+    # "City · REGION · CC", whose middle token is a foreign subdivision that
+    # collides with US state codes ("Amsterdam · NH · NL" is Noord-Holland, not
+    # New Hampshire; "Barcelona · CT · ES" is Catalonia, not Connecticut).
+    # Requiring the comma keeps those correctly excluded.
+    - ',\s*(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b'

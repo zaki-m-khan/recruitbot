@@ -20,6 +20,14 @@ const CASES = [
     name: 'NVIDIA',
     maxPages: 1,
   },
+  { ats: 'amazon', tenant: 'amazon', name: 'Amazon', limit: 20 },
+  {
+    ats: 'eightfold',
+    tenant: 'netflix',
+    host: 'explore.jobs.netflix.net',
+    domain: 'netflix.com',
+    name: 'Netflix',
+  },
   { ats: 'simplify', tenant: 'newgrad', name: 'SimplifyJobs' },
 ];
 

@@ -31,6 +31,7 @@ import { Filter } from '../src/filter.js';
 import { makePosting } from '../src/normalize.js';
 import { LISTINGS_URL } from '../src/sources/simplify.js';
 import { ADAPTERS } from '../src/sources/index.js';
+import { loadEmployerExcludes, isExcludedEmployer } from '../src/config.js';
 import { logger } from '../src/logger.js';
 
 const argv = process.argv.slice(2);
@@ -65,10 +66,27 @@ const TIER1_NAMES = [
 ];
 
 /** Boards known to exist but which may not appear in the aggregator snapshot. */
+/**
+ * Employers pinned to tier 1 regardless of what the aggregator turned up.
+ *
+ * Discovery derives its board list from SimplifyJobs, so a company only appears
+ * if Simplify happened to list it — which is exactly backwards for the big names
+ * that get applied to fastest. Every entry below was verified reachable on the
+ * stated ATS at the posting count in the comment; none of them were in the
+ * generated targets.yml.
+ */
 const CURATED = [
   { name: 'Anthropic', ats: 'greenhouse', tenant: 'anthropic' },
   { name: 'OpenAI', ats: 'ashby', tenant: 'openai' },
   { name: 'Palantir', ats: 'lever', tenant: 'palantir' },
+  { name: 'Roblox', ats: 'greenhouse', tenant: 'roblox' },          // 220 postings
+  { name: 'Databricks', ats: 'greenhouse', tenant: 'databricks' },  // 806
+  { name: 'Stripe', ats: 'greenhouse', tenant: 'stripe' },          // 547
+  { name: 'Pinterest', ats: 'greenhouse', tenant: 'pinterest' },    // 224
+  { name: 'Reddit', ats: 'greenhouse', tenant: 'reddit' },          // 189
+  { name: 'Airbnb', ats: 'greenhouse', tenant: 'airbnb' },          // 187
+  { name: 'Coinbase', ats: 'greenhouse', tenant: 'coinbase' },      // 163
+  { name: 'Discord', ats: 'greenhouse', tenant: 'discord' },        // 46
 ];
 
 // --- URL -> ATS tenant ------------------------------------------------------
@@ -136,7 +154,12 @@ for (const r of rows) {
     unresolved++;
     continue;
   }
-  const key = parsed.ats === 'workday' ? `workday:${parsed.tenant}:${parsed.site}` : `${parsed.ats}:${parsed.tenant}`;
+  // Lowercased: Workday site paths are case-insensitive, so the same board is
+  // linked as both "NVIDIAExternalCareerSite" and "nvidiaexternalcareersite"
+  // and would otherwise be emitted as two targets.
+  const key = (
+    parsed.ats === 'workday' ? `workday:${parsed.tenant}:${parsed.site}` : `${parsed.ats}:${parsed.tenant}`
+  ).toLowerCase();
   let b = boards.get(key);
   if (!b) {
     b = { ...parsed, key, names: new Map(), total: 0, relevant: 0 };
@@ -188,8 +211,16 @@ const isTier1 = (b) => {
   });
 };
 
-const all = [...boards.values()];
-for (const b of all) b.name = bestName(b);
+const discovered = [...boards.values()];
+for (const b of discovered) b.name = bestName(b);
+
+// Employer exclusions are applied before tiering, so an excluded firm cannot
+// consume a tier-1 slot or displace a real target out of the tier-2 top-N.
+const employerExcludes = loadEmployerExcludes();
+const all = discovered.filter((b) => !isExcludedEmployer(b, employerExcludes));
+if (all.length !== discovered.length) {
+  logger.info(`excluded ${discovered.length - all.length} board(s) via config/employers.yml`);
+}
 
 const tier1 = all.filter(isTier1);
 

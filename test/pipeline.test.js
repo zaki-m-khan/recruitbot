@@ -39,11 +39,11 @@ function fakeTelegram() {
 }
 
 /** Adapter that returns whatever we hand it. */
-function fakeAdapter(postings, { notModified = false, throws = null } = {}) {
+function fakeAdapter(postings, { notModified = false, throws = null, fullyEnumerated = false } = {}) {
   return {
     async fetchPostings() {
       if (throws) throw throws;
-      return { notModified, postings };
+      return { notModified, postings, fullyEnumerated };
     },
   };
 }
@@ -157,6 +157,26 @@ describe('pipeline', () => {
     assert.equal(store.counts().seen, 51);
   });
 
+  test('a flood is still triageable afterwards — suppressed is not hidden', async () => {
+    await build([job('seed')])(FAST);
+
+    const many = [
+      job('seed'),
+      ...Array.from({ length: 40 }, (_, i) => job(`Product Manager, Team ${i}`)),
+      ...Array.from({ length: 10 }, (_, i) => job(`Warehouse Associate ${i}`)),
+    ];
+
+    const r = await build(many)(FAST);
+
+    assert.equal(r.outcome, 'flood');
+    // Recorded without `matched`, a good role caught in a re-index vanishes from
+    // the dashboard too, leaving only a count. Nothing gets silently dropped.
+    assert.equal(r.matched, 40, 'the matching postings are identified even though nothing is sent');
+    assert.equal(store.trackedCount(), 40, 'and they are visible in the tracker');
+    assert.equal(telegram.sent.postings.length, 0, 'but still no pushes');
+    assert.match(telegram.sent.notices[0], /40<\/b> matched/);
+  });
+
   test('Workday rotation churn is suppressed by the age gate', async () => {
     const wd = (title, ageDays) => {
       const p = makePosting({
@@ -185,6 +205,80 @@ describe('pipeline', () => {
     assert.equal(r.outcome, 'alerted');
     assert.equal(telegram.sent.postings.length, 1, 'only the genuinely fresh posting alerts');
     assert.equal(telegram.sent.postings[0].posting.title, 'Data Scientist, New Grad');
+  });
+
+  test('a fully-enumerated board digests old postings instead of dropping them', async () => {
+    // The age gate is the one fail-CLOSED rule in the system, and it silently
+    // discards. That is only justified while we are looking at a rotating slice
+    // of a board too big to enumerate. When the adapter reports it saw the
+    // whole board there is no churn to defend against, and dropping would lose
+    // real postings after any gap in coverage — e.g. a laptop-sleep outage,
+    // after which everything published during it reads as several days old.
+    const wd = (title, ageDays) => {
+      const p = makePosting({
+        ats: 'workday', tenant: 'acme', company: 'Acme', title,
+        location: 'Austin, TX', url: `https://x/${title}`, rawId: title,
+      });
+      p.ageDays = ageDays;
+      return p;
+    };
+    store.registerSource('workday:acme:NewGrad', 'workday', 'acme', 1);
+    const target = { ats: 'workday', tenant: 'acme', site: 'NewGrad', name: 'Acme', lane: 'fast', tier: 1 };
+    const full = { fullyEnumerated: true };
+
+    await build([wd('seed', 0)], full)(target);
+
+    const run = build(
+      [
+        wd('seed', 0),
+        wd('Product Manager, Fresh', 0),
+        wd('Product Manager, Three Days Into An Outage', 3),
+        wd('Product Manager, Long Published', 45),
+      ],
+      full,
+    );
+
+    const r = await run(target);
+
+    assert.equal(r.outcome, 'alerted');
+    assert.equal(r.count, 2, 'both the new posting and the one missed during downtime push');
+    assert.deepEqual(
+      telegram.sent.postings.map((p) => p.posting.title).sort(),
+      ['Product Manager, Fresh', 'Product Manager, Three Days Into An Outage'],
+    );
+
+    // The 45-day-old one is still delivered, just quietly — nothing is dropped.
+    assert.equal(r.backlog, 1);
+    assert.equal(telegram.sent.digests.length, 1);
+    assert.equal(telegram.sent.digests[0].items.length, 1);
+    assert.equal(telegram.sent.digests[0].opts.silent, true);
+  });
+
+  test('a coarse age estimate outranks a null postedAt when splitting push vs digest', async () => {
+    // Workday reports postedAt as null by design, so without consulting ageDays
+    // a month-old posting reads as "publish time unknown" and fails open into
+    // an instant push — exactly the distrust-building alert we removed.
+    const wd = (title, ageDays) => {
+      const p = makePosting({
+        ats: 'workday', tenant: 'acme', company: 'Acme', title,
+        location: 'Austin, TX', url: `https://x/${title}`, rawId: title,
+      });
+      p.ageDays = ageDays;
+      return p;
+    };
+    store.registerSource('workday:acme:NewGrad', 'workday', 'acme', 1);
+    const target = { ats: 'workday', tenant: 'acme', site: 'NewGrad', name: 'Acme', lane: 'fast', tier: 1 };
+    const full = { fullyEnumerated: true };
+
+    await build([wd('seed', 0)], full)(target);
+    const old = wd('Associate Product Manager', 30);
+    assert.equal(old.postedAt, null, 'precondition: Workday exposes no real timestamp');
+
+    const r = await build([wd('seed', 0), old], full)(target);
+
+    assert.equal(r.count, 0, 'a 30-day-old posting must not buzz the phone');
+    assert.equal(r.backlog, 1);
+    assert.equal(telegram.sent.postings.length, 0);
   });
 
   test('months-old postings are digested, not pushed as urgent', async () => {
@@ -225,7 +319,11 @@ describe('pipeline', () => {
     await build([job('seed')])(SLOW);
     // 198 new aggregator postings in one poll happened in production; at the
     // fast-lane threshold of 25 that would have been suppressed entirely.
-    const many = [job('seed'), ...Array.from({ length: 198 }, (_, i) => job(`Data Scientist ${i}`))];
+    //
+    // Titles are suffixed "Team N" rather than a bare "N": a trailing digit
+    // makes "Data Scientist 5" a numeric seniority ladder, which the taxonomy
+    // now correctly excludes, and this case is about batch size not seniority.
+    const many = [job('seed'), ...Array.from({ length: 198 }, (_, i) => job(`Data Scientist, Team ${i}`))];
 
     const r = await build(many)(SLOW);
 

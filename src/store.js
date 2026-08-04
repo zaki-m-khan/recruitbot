@@ -87,6 +87,12 @@ CREATE INDEX IF NOT EXISTS idx_seen_matched ON seen(first_seen_at) WHERE matched
 /** Application pipeline stages, in order. Shared by the API and the UI. */
 export const STATUSES = ['new', 'interested', 'applied', 'screen', 'interview', 'offer', 'rejected', 'skipped'];
 
+/**
+ * Ceiling for a latency sample to count as a detection measurement rather than
+ * backfill. See latencyProfile().
+ */
+export const LATENCY_SAMPLE_MAX_MS = 60 * 60_000;
+
 export class Store {
   constructor(dbPath = 'data/radar.db') {
     if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
@@ -288,6 +294,36 @@ export class Store {
     return this.db.prepare('SELECT * FROM alerts WHERE sent_at >= ? ORDER BY sent_at').all(sinceMs);
   }
 
+  /**
+   * Samples for the detection-speed percentiles, and the count of what was
+   * excluded.
+   *
+   * `latency_ms` is `detectedAt - postedAt`, which only measures OUR speed when
+   * the posting was actually new when we first saw it. Three things produce a
+   * huge value that says nothing about detection: a board newly added to
+   * targets.yml, a rotating pagination window shifting, and aggregator lag.
+   *
+   * This is not hypothetical. The live database holds "latencies" of 70, 98,
+   * 158, 193, 294, 348 and 4,324 days alongside the real ones of 31s, 46s and
+   * 71s. Ungated, seven such rows drag p90 to 97 days and make a working system
+   * look broken on its own dashboard.
+   *
+   * The cap is one hour because the slowest lane polls every five minutes:
+   * nothing above that can be explained by our own cadence, so it is the
+   * posting having pre-dated us rather than us being slow. Excluded rows are
+   * counted, not silently dropped — a rising backfill count is itself a signal
+   * that a board is churning.
+   */
+  latencyProfile(sinceMs, { maxMs = LATENCY_SAMPLE_MAX_MS } = {}) {
+    const rows = this.db
+      .prepare('SELECT latency_ms FROM alerts WHERE latency_ms IS NOT NULL AND sent_at >= ?')
+      .all(sinceMs)
+      .map((r) => r.latency_ms);
+    const samples = rows.filter((ms) => ms <= maxMs).sort((a, b) => a - b);
+    return { samples, backfilled: rows.length - samples.length };
+  }
+
+  /** Uncapped samples. Only for the offline latency report, which shows the tail. */
   latencySamples(sinceMs) {
     return this.db
       .prepare('SELECT latency_ms FROM alerts WHERE latency_ms IS NOT NULL AND sent_at >= ?')
@@ -303,6 +339,24 @@ export class Store {
       disabled: one('SELECT COUNT(*) AS n FROM sources WHERE disabled = 1').n,
       alerts: one('SELECT COUNT(*) AS n FROM alerts').n,
     };
+  }
+
+  /**
+   * The most recent successful parse across every enabled source, plus how many
+   * have never managed one.
+   *
+   * Aggregated in SQL rather than by loading sourceHealth() and reducing in JS,
+   * because this is polled by the dashboard every 20 seconds and there are ~420
+   * source rows.
+   */
+  newestSuccess() {
+    return this.db
+      .prepare(
+        `SELECT MAX(last_success_at) AS last_success_at,
+                SUM(CASE WHEN last_success_at IS NULL THEN 1 ELSE 0 END) AS never
+         FROM sources WHERE disabled = 0`,
+      )
+      .get();
   }
 
   // --- Dashboard queries ----------------------------------------------------

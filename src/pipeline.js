@@ -140,10 +140,19 @@ export function createPipeline({
     // total=2000 while capping limit=20), so set-difference alone reports
     // months-old postings as new on every poll. Adapters that can estimate age
     // let us drop that churn without alerting.
+    //
+    // This is the one place the system fails CLOSED, so it is applied as
+    // narrowly as possible. When an adapter reports that it saw the entire
+    // board there is no rotating slice and therefore no churn, so nothing is
+    // dropped here — old postings are demoted to the digest further down
+    // instead. That matters most after downtime: a posting published two days
+    // into a laptop-sleep gap is not churn, it is exactly what we want, and the
+    // gate would have discarded it in silence.
     const alertable = [];
     const staleOnes = [];
     for (const posting of fresh) {
-      if (posting.ageDays != null && posting.ageDays > MAX_AGE_DAYS) staleOnes.push(posting);
+      const churnRisk = !result.fullyEnumerated;
+      if (churnRisk && posting.ageDays != null && posting.ageDays > MAX_AGE_DAYS) staleOnes.push(posting);
       else alertable.push(posting);
     }
     if (staleOnes.length) {
@@ -158,14 +167,31 @@ export function createPipeline({
     const floodLimit =
       target.lane === 'slow' ? settings.floodThresholdSlow ?? settings.floodThreshold : settings.floodThreshold;
     if (alertable.length > floodLimit) {
-      store.recordSeen(alertable, { notified: true, lane: target.lane });
-      logger.warn(`flood guard: ${id} reported ${alertable.length} new postings, suppressed`);
+      // Classify before recording, even though nothing will be delivered.
+      //
+      // Suppression is about not firing N pushes — it is not licence to hide the
+      // postings. Recorded without `matched`, they are absent from the dashboard
+      // as well as from Telegram, so a genuinely good role caught up in a
+      // re-index disappears with only a count left behind. That contradicts the
+      // rule the rest of the pipeline is built on: nothing gets silently
+      // dropped. Classification is pure regex over titles, so this is cheap.
+      const tagged = alertable.map((posting) => {
+        const evaluation = filter.evaluate(posting, { lane: target.lane });
+        return evaluation.match ? { ...posting, matched: evaluation.families } : posting;
+      });
+      const matchedCount = tagged.filter((p) => p.matched).length;
+
+      store.recordSeen(tagged, { notified: true, lane: target.lane });
+      logger.warn(
+        `flood guard: ${id} reported ${alertable.length} new postings (${matchedCount} matched), suppressed`,
+      );
       await telegram.sendNotice(
         `🌊 <b>Flood guard</b>\n<code>${id}</code> returned ${alertable.length} new postings in one poll ` +
-          `(threshold ${floodLimit}). Suppressed — likely a re-index, not real hiring.`,
+          `(threshold ${floodLimit}). Suppressed — likely a re-index, not real hiring.\n` +
+          `<b>${matchedCount}</b> matched the filter and are waiting in the dashboard.`,
       );
       store.recordAlert(id, null, 'flood');
-      return { outcome: 'flood', count: alertable.length };
+      return { outcome: 'flood', count: alertable.length, matched: matchedCount };
     }
 
     // --- Classify -------------------------------------------------------------
@@ -200,10 +226,20 @@ export function createPipeline({
       // Genuinely-old postings are demoted to a digest rather than dropped:
       // nothing is lost (consistent with "wide"), but only something actually
       // fresh is allowed to buzz the phone.
-      const cutoff = Date.now() - (settings.maxAlertAgeDays ?? 7) * 86_400_000;
+      const maxAlertAgeDays = settings.maxAlertAgeDays ?? 7;
+      const cutoff = Date.now() - maxAlertAgeDays * 86_400_000;
       const urgent = [];
       const backlog = [];
       for (const m of matches) {
+        // A coarse age estimate is checked first and is authoritative when
+        // present. Workday deliberately reports postedAt as null (its only date
+        // is a string like "Posted 30+ Days Ago"), so without this a month-old
+        // Workday posting would read as "publish time unknown" and get pushed.
+        if (m.posting.ageDays != null) {
+          if (m.posting.ageDays <= maxAlertAgeDays) urgent.push(m);
+          else backlog.push(m);
+          continue;
+        }
         // Unknown publish time is treated as fresh — fail open.
         if (m.posting.postedAt == null || m.posting.postedAt >= cutoff) urgent.push(m);
         else backlog.push(m);

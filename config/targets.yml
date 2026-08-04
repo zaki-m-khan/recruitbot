@@ -8,6 +8,65 @@
 defaults:
   tier: 2
 targets:
+  # --- Manually pinned big names ------------------------------------------
+  # Discovery derives its board list from SimplifyJobs, so these never showed
+  # up despite being obvious targets. Each was verified reachable on the stated
+  # ATS; the number is the live posting count at the time of adding.
+  # Also listed in CURATED in scripts/discover.js so a fresh install gets them.
+  - name: Roblox
+    ats: greenhouse
+    tenant: roblox        # 220 postings
+    tier: 1
+    manual: true
+  - name: Databricks
+    ats: greenhouse
+    tenant: databricks    # 806
+    tier: 1
+    manual: true
+  - name: Stripe
+    ats: greenhouse
+    tenant: stripe        # 547
+    tier: 1
+    manual: true
+  - name: Pinterest
+    ats: greenhouse
+    tenant: pinterest     # 224
+    tier: 1
+    manual: true
+  - name: Reddit
+    ats: greenhouse
+    tenant: reddit        # 189
+    tier: 1
+    manual: true
+  - name: Airbnb
+    ats: greenhouse
+    tenant: airbnb        # 187
+    tier: 1
+    manual: true
+  - name: Coinbase
+    ats: greenhouse
+    tenant: coinbase      # 163
+    tier: 1
+    manual: true
+  - name: Discord
+    ats: greenhouse
+    tenant: discord       # 46
+    tier: 1
+    manual: true
+  # Own careers stacks, not one of the five ATSes — see src/sources/.
+  - name: Amazon
+    ats: amazon
+    tenant: amazon
+    tier: 1
+    manual: true
+  - name: Netflix
+    ats: eightfold
+    tenant: netflix
+    host: explore.jobs.netflix.net
+    domain: netflix.com
+    tier: 1
+    manual: true
+  # --- Generated below ------------------------------------------------------
   - name: ServiceNow
     ats: smartrecruiters
     tenant: ServiceNow
@@ -96,12 +155,6 @@ targets:
     ats: greenhouse
     tenant: figma
     tier: 1
-  - name: NVIDIA
-    ats: workday
-    tenant: nvidia
-    tier: 1
-    host: nvidia.wd5.myworkdayjobs.com
-    site: nvidiaexternalcareersite
   - name: Plaid
     ats: ashby
     tenant: plaid

@@ -62,15 +62,71 @@ export function loadSettings(env = process.env) {
 }
 
 /**
+ * Load the employer exclusion list.
+ *
+ * Kept in its own file rather than in targets.yml because targets.yml is
+ * generated: an exclusion written there would survive exactly until the next
+ * `npm run discover`. Missing file means exclude nothing.
+ */
+export function loadEmployerExcludes(path = 'config/employers.yml') {
+  if (!existsSync(path)) return [];
+  const doc = parse(readFileSync(path, 'utf8')) ?? {};
+  return (doc.exclude ?? []).filter(Boolean).map((p) => new RegExp(p, 'i'));
+}
+
+/** Whether a target names an employer on the exclusion list. */
+export function isExcludedEmployer(target, patterns) {
+  const name = String(target.name ?? '');
+  const tenant = String(target.tenant ?? '');
+  return patterns.some((re) => re.test(name) || re.test(tenant));
+}
+
+/**
+ * Identity of a board, for de-duplication only.
+ *
+ * Case-insensitive because Workday site paths are: `NVIDIAExternalCareerSite`
+ * and `nvidiaexternalcareersite` both return HTTP 200 from the same board, and
+ * targets.yml is generated, so the same employer can land in it twice under two
+ * spellings. sourceId() is deliberately NOT changed to match — it is a
+ * persisted primary key, and rewriting it would orphan every Workday source's
+ * health history to fix a cosmetic duplicate.
+ */
+function dedupeKey(t) {
+  const site = t.ats === 'workday' ? `:${String(t.site ?? '').toLowerCase()}` : '';
+  return `${t.ats}:${String(t.tenant ?? '').toLowerCase()}${site}`;
+}
+
+/**
  * Load config/targets.yml. Missing file is not fatal — the daemon can run on
  * aggregators alone until `npm run discover` has been executed.
+ *
+ * Duplicates are dropped here rather than trusted to be absent: a duplicated
+ * Workday entry means two scheduler slots polling one Akamai-protected host,
+ * which is request budget spent on nothing.
  */
-export function loadTargets(path = 'config/targets.yml') {
-  if (!existsSync(path)) return { targets: [], aggregators: [] };
+export function loadTargets(path = 'config/targets.yml', { excludesPath } = {}) {
+  if (!existsSync(path)) return { targets: [], aggregators: [], excluded: 0 };
   const doc = parse(readFileSync(path, 'utf8')) ?? {};
-  const targets = (doc.targets ?? []).map((t) => ({ tier: doc.defaults?.tier ?? 2, ...t }));
+  const excludes = loadEmployerExcludes(excludesPath ?? 'config/employers.yml');
+
+  const seen = new Set();
+  const targets = [];
+  let excluded = 0;
+  for (const t of doc.targets ?? []) {
+    const key = dedupeKey(t);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    // Applied at load rather than by editing targets.yml, so the exclusion
+    // survives regeneration and stays reversible by deleting one line.
+    if (isExcludedEmployer(t, excludes)) {
+      excluded++;
+      continue;
+    }
+    targets.push({ tier: doc.defaults?.tier ?? 2, ...t });
+  }
+
   const aggregators = doc.aggregators ?? [{ ats: 'simplify', tenant: 'newgrad', name: 'SimplifyJobs' }];
-  return { targets, aggregators };
+  return { targets, aggregators, excluded };
 }
 
 /** Poll interval for a target, in milliseconds. */

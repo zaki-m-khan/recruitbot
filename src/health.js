@@ -70,7 +70,7 @@ export class Health {
 
     const since = Date.now() - 24 * 3600_000;
     const alerts = this.store.alertsSince(since).filter((a) => a.kind !== 'health');
-    const latencies = this.store.latencySamples(since).sort((a, b) => a - b);
+    const { samples: latencies } = this.store.latencyProfile(since);
     const counts = this.store.counts();
     const sched = this.scheduler?.stats() ?? {};
 

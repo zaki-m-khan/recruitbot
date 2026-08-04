@@ -19,12 +19,16 @@ import { Health } from './health.js';
 import { createPipeline } from './pipeline.js';
 import { createDashboardServer } from './server.js';
 import { sourceId } from './sources/index.js';
+import { noteDaemonStart } from './system.js';
 import { logger } from './logger.js';
 
 const settings = loadSettings();
-const { targets, aggregators } = loadTargets();
+const { targets, aggregators, excluded } = loadTargets();
 
 const store = new Store(settings.dbPath);
+// Counted here rather than read back from systemd, so the dashboard can show a
+// restart happening even when nothing is supervising the process.
+const starts = noteDaemonStart(store);
 const http = new HttpClient({ store, maxPerHost: settings.maxPerHost });
 const filter = Filter.fromFile('config/filters.yml');
 const telegram = new Telegram({
@@ -118,7 +122,10 @@ const byTier = allSources.reduce((acc, t) => {
   return acc;
 }, {});
 
-logger.info(`job-radar starting — ${allSources.length} sources ${JSON.stringify(byTier)}`);
+logger.info(
+  `job-radar starting (start #${starts}) — ${allSources.length} sources ${JSON.stringify(byTier)}` +
+    (excluded ? ` (${excluded} employer(s) excluded)` : ''),
+);
 logger.info(
   `intervals: tier1=${settings.tier1IntervalS}s tier2=${settings.tier2IntervalS}s ` +
     `workday=${settings.workdayIntervalS}s aggregator=${settings.aggregatorIntervalS}s` +
