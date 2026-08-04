@@ -1,0 +1,251 @@
+/**
+ * The detection pipeline: poll -> set-diff -> age gate -> flood guard ->
+ * classify -> deliver.
+ *
+ * Kept separate from the daemon wiring in index.js so the whole decision path
+ * can be exercised in tests with fake adapters and a fake notifier. Every guard
+ * in here exists because of a failure mode observed against real board data.
+ */
+
+import { HttpError } from './http.js';
+import { adapterFor, sourceId } from './sources/index.js';
+
+/** Max approximate age, in days, for a posting to still be alert-worthy. */
+export const MAX_AGE_DAYS = 1;
+
+export function createPipeline({
+  store,
+  http,
+  filter,
+  telegram,
+  settings,
+  logger = console,
+  resolveAdapter = adapterFor,
+}) {
+  async function deliverInstant(posting, evaluation, detectedAt) {
+    const latency = posting.postedAt ? detectedAt - posting.postedAt : null;
+    try {
+      await telegram.sendPosting({ posting, evaluation, detectedAt });
+      store.markNotified(posting.fingerprint);
+      store.recordAlert(posting.fingerprint, latency, 'instant');
+      logger.hit?.(
+        `${posting.company} — ${posting.title}` +
+          (latency != null ? ` (posted ${Math.round(latency / 1000)}s ago)` : ''),
+      );
+    } catch (err) {
+      // Leave notified=0 so a later run can retry rather than silently dropping
+      // a posting because Telegram happened to be unreachable for one second.
+      logger.error(`telegram delivery failed for ${posting.fingerprint}: ${err.message}`);
+    }
+  }
+
+  /**
+   * Re-send matched postings whose delivery previously failed.
+   *
+   * Without this, a few seconds of Telegram unavailability would permanently
+   * lose a posting: it is already recorded in `seen`, so set-difference will
+   * never surface it again.
+   *
+   * @returns {Promise<number>} how many were successfully delivered
+   */
+  async function retryPending() {
+    const rows = store.pendingNotifications();
+    if (!rows.length) return 0;
+
+    let sent = 0;
+    for (const row of rows) {
+      const posting = {
+        ats: row.ats,
+        tenant: row.tenant,
+        company: row.company,
+        title: row.title,
+        location: row.location,
+        url: row.url,
+        applyUrl: row.url,
+        postedAt: row.posted_at,
+        fingerprint: row.fingerprint,
+      };
+      const labels = row.matched ? row.matched.split(',') : [];
+      try {
+        await telegram.sendPosting({
+          posting,
+          evaluation: { labels, newGrad: false },
+          detectedAt: row.first_seen_at,
+        });
+        store.markNotified(row.fingerprint);
+        store.recordAlert(
+          row.fingerprint,
+          row.posted_at ? row.first_seen_at - row.posted_at : null,
+          'instant',
+        );
+        sent++;
+      } catch (err) {
+        // Still down — leave it pending and stop hammering.
+        logger.warn(`retry still failing for ${row.fingerprint}: ${err.message}`);
+        break;
+      }
+    }
+    if (sent) logger.info(`retry sweep delivered ${sent} previously-failed alert(s)`);
+    return sent;
+  }
+
+  async function processTarget(target) {
+    const id = sourceId(target);
+    const adapter = resolveAdapter(target.ats);
+    const firstRun = store.isFirstRun(id);
+
+    store.noteAttempt(id);
+
+    let result;
+    try {
+      result = await adapter.fetchPostings(target, http);
+    } catch (err) {
+      store.noteFailure(id, err.message);
+      // A non-retryable 4xx means the slug is wrong or the board is gone.
+      // Re-polling it forever is pure noise and wasted request budget.
+      if (err instanceof HttpError && !err.retryable && err.status >= 400 && err.status < 500) {
+        if ((store.getSource(id)?.consecutive_failures ?? 0) >= 5) {
+          store.disableSource(id, `HTTP ${err.status}`);
+          logger.warn(`disabled ${id} after repeated HTTP ${err.status}`);
+        }
+      }
+      throw err;
+    }
+
+    const detectedAt = Date.now();
+
+    if (result.notModified) {
+      store.noteSuccess(id, store.getSource(id)?.last_count ?? 0);
+      return { outcome: 'not-modified' };
+    }
+
+    const { postings } = result;
+    store.noteSuccess(id, postings.length);
+    if (!postings.length) return { outcome: 'empty' };
+
+    const fresh = store.partitionNew(postings);
+    if (!fresh.length) return { outcome: 'no-new' };
+
+    // --- Cold start -----------------------------------------------------------
+    // Seed silently. Otherwise adding one company to targets.yml would fire
+    // hundreds of alerts for postings that are months old.
+    if (firstRun) {
+      store.recordSeen(postings, { notified: true, lane: target.lane });
+      logger.info(`seeded ${id} with ${postings.length} postings (no alerts)`);
+      return { outcome: 'seeded', count: postings.length };
+    }
+
+    // --- Age gate -------------------------------------------------------------
+    // Workday can only expose a rotating slice of a large board (it reports
+    // total=2000 while capping limit=20), so set-difference alone reports
+    // months-old postings as new on every poll. Adapters that can estimate age
+    // let us drop that churn without alerting.
+    const alertable = [];
+    const staleOnes = [];
+    for (const posting of fresh) {
+      if (posting.ageDays != null && posting.ageDays > MAX_AGE_DAYS) staleOnes.push(posting);
+      else alertable.push(posting);
+    }
+    if (staleOnes.length) {
+      store.recordSeen(staleOnes, { notified: true, lane: target.lane });
+      logger.info(`${id}: ${staleOnes.length} stale postings recorded silently (rotation churn)`);
+    }
+    if (!alertable.length) return { outcome: 'all-stale', stale: staleOnes.length };
+
+    // --- Flood guard ----------------------------------------------------------
+    // A board re-indexing or changing its id scheme looks exactly like hundreds
+    // of new jobs. Never turn that into hundreds of pushes.
+    const floodLimit =
+      target.lane === 'slow' ? settings.floodThresholdSlow ?? settings.floodThreshold : settings.floodThreshold;
+    if (alertable.length > floodLimit) {
+      store.recordSeen(alertable, { notified: true, lane: target.lane });
+      logger.warn(`flood guard: ${id} reported ${alertable.length} new postings, suppressed`);
+      await telegram.sendNotice(
+        `🌊 <b>Flood guard</b>\n<code>${id}</code> returned ${alertable.length} new postings in one poll ` +
+          `(threshold ${floodLimit}). Suppressed — likely a re-index, not real hiring.`,
+      );
+      store.recordAlert(id, null, 'flood');
+      return { outcome: 'flood', count: alertable.length };
+    }
+
+    // --- Classify -------------------------------------------------------------
+    const matches = [];
+    const misses = [];
+    for (const posting of alertable) {
+      const evaluation = filter.evaluate(posting, { lane: target.lane });
+      if (evaluation.match) matches.push({ posting, evaluation });
+      else misses.push(posting);
+    }
+
+    if (misses.length) store.recordSeen(misses, { notified: true, lane: target.lane });
+    if (!matches.length) return { outcome: 'no-match', considered: alertable.length };
+
+    // Record before delivering, so a crash mid-send can't re-alert on restart.
+    for (const { posting, evaluation } of matches) {
+      store.recordSeen([{ ...posting, matched: evaluation.families }], {
+        notified: false,
+        lane: target.lane,
+      });
+    }
+
+    if (target.lane === 'fast') {
+      // Split on the posting's REAL publish time.
+      //
+      // Boards larger than our pagination window (SmartRecruiters tenants with
+      // thousands of reqs, Workday) only ever show a rotating slice, so
+      // set-difference surfaces long-published jobs as "new" whenever the slice
+      // shifts. In production this fired instant pushes for postings 98, 158 and
+      // 193 days old — which teaches you to distrust the alerts.
+      //
+      // Genuinely-old postings are demoted to a digest rather than dropped:
+      // nothing is lost (consistent with "wide"), but only something actually
+      // fresh is allowed to buzz the phone.
+      const cutoff = Date.now() - (settings.maxAlertAgeDays ?? 7) * 86_400_000;
+      const urgent = [];
+      const backlog = [];
+      for (const m of matches) {
+        // Unknown publish time is treated as fresh — fail open.
+        if (m.posting.postedAt == null || m.posting.postedAt >= cutoff) urgent.push(m);
+        else backlog.push(m);
+      }
+
+      for (const { posting, evaluation } of urgent) {
+        await deliverInstant(posting, evaluation, detectedAt);
+      }
+
+      if (backlog.length) {
+        await telegram.sendDigest(backlog, {
+          heading: `Older postings from ${target.name ?? target.tenant}`,
+          silent: true,
+        });
+        for (const { posting } of backlog) {
+          store.markNotified(posting.fingerprint);
+          store.recordAlert(posting.fingerprint, null, 'digest');
+        }
+        logger.info(`${id}: ${backlog.length} stale match(es) digested instead of pushed`);
+      }
+
+      return { outcome: 'alerted', count: urgent.length, backlog: backlog.length };
+    }
+
+    // Slow lane: one batched digest. Aggregator postings are already 30+ minutes
+    // stale by the time they are committed upstream, so instant delivery buys
+    // nothing and only costs attention.
+    //
+    // A failed digest deliberately does NOT mark anything notified — the retry
+    // sweep picks those rows up instead of losing them.
+    await telegram.sendDigest(matches, { heading: `New from ${target.name ?? target.ats}` });
+    for (const { posting } of matches) {
+      store.markNotified(posting.fingerprint);
+      store.recordAlert(
+        posting.fingerprint,
+        posting.postedAt ? detectedAt - posting.postedAt : null,
+        'digest',
+      );
+    }
+    logger.hit?.(`digest: ${matches.length} from ${id}`);
+    return { outcome: 'digest', count: matches.length };
+  }
+
+  return { processTarget, retryPending };
+}

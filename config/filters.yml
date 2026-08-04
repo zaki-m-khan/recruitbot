@@ -1,0 +1,265 @@
+# Role taxonomy. Every entry is a case-insensitive regular expression matched
+# against the job title.
+#
+# This list is not guesswork — it was built by sampling 1,454 real titles from
+# the live OpenAI, Palantir and Anthropic boards. Two findings shaped it:
+#
+#   1. Palantir's forward-deployed role is titled "Deployment Strategist"
+#      (94 hits), not "Forward Deployed Engineer". OpenAI uses "Deployed
+#      Product Manager" and "Applied AI Architect". An intuition-built keyword
+#      list misses all three.
+#   2. A bare "strateg" keyword is a noise magnet — it matches "AWS Specialist
+#      Seller, Strategic Pursuits" and "Account Director, Strategic Banking",
+#      which are sales roles. Every strategy pattern below is therefore
+#      anchored to an ops/product/corporate context.
+
+# wide      - anything in a target family that isn't senior (high recall, you triage)
+# balanced  - wide, but requires a new-grad signal on aggregator-sourced hits
+# tight     - requires a new-grad signal everywhere
+mode: wide
+
+families:
+  product:
+    label: Product / APM
+    patterns:
+      - 'product manager'
+      - 'product management'
+      - 'associate product'
+      - '\bAPM\b'
+      - 'rotational product'
+      - 'product owner'
+      - 'deployed product manager'
+
+  ai_ml:
+    label: AI / ML Engineering
+    patterns:
+      - 'machine learning'
+      - '\bML\s+(engineer|scientist)'
+      - '\bAI\s+(engineer|scientist|architect|resident)'
+      - 'applied\s+AI'
+      - 'applied scientist'
+      - 'research engineer'
+      - 'research scientist'
+      - 'deep learning'
+      - '\bLLM\b'
+      - '\bNLP\b'
+      - 'computer vision'
+      - 'AI\s*/\s*ML'
+
+  data:
+    label: Data Science / Analytics
+    patterns:
+      - 'data scien'
+      - 'data analyst'
+      - 'data engineer'
+      - 'analytics engineer'
+      - 'business intelligence'
+      - 'decision scien'
+      - 'quantitative (analyst|research|trader)'
+      - '\bquant\b'
+
+  forward_deployed:
+    label: Forward-Deployed
+    patterns:
+      - 'forward[\s-]?deployed'
+      - '\bFDE\b'
+      - 'deployment strategist'   # Palantir's name for this role
+      - 'deployed engineer'
+      - 'deployed product'
+      - 'field engineer'
+
+  solutions:
+    label: Solutions / Customer Eng
+    patterns:
+      - 'solutions? engineer'
+      - 'solutions? architect'
+      - 'customer engineer'
+      - 'implementation engineer'
+      - 'implementation consultant'
+      - 'technical account manager'
+      - 'sales engineer'
+      - 'partner engineer'
+      - 'technical consultant'
+
+  strategy:
+    label: Strategy / BizOps
+    patterns:
+      - 'business operations'
+      - 'biz\s?ops'
+      - 'strategy (and|&) operations'
+      - 'strategic operations'
+      - 'corporate strategy'
+      - 'product strategy'
+      - 'growth strategy'
+      - 'go[\s-]to[\s-]market strateg'
+      - 'chief of staff'
+      - 'business analyst'
+      - 'strategy analyst'
+      - 'strategy associate'
+
+  program:
+    label: Technical Program Mgmt
+    patterns:
+      - 'technical program manager'
+      - '\bTPM\b'
+      - 'program manager, (technical|engineering|product)'
+
+# Signals that a posting is genuinely early-career. In `wide` mode these boost
+# ranking but are not required; in `tight` mode they are mandatory.
+new_grad_signals:
+  - 'new\s?grad'
+  - 'new college grad'
+  - 'college grad'
+  - 'university grad'
+  - 'recent grad'
+  - 'entry[\s-]level'
+  - 'early career'
+  - 'early[\s-]in[\s-]career'
+  - '\bcampus\b'
+  - 'rotational'
+  - '\b202[678]\b'
+  - 'associate\b'
+  - '\b(I|1)\b$'
+  - 'juniors?\b'
+  - 'graduate (program|scheme|engineer|analyst)'
+  - 'apprentice'
+
+# Seniority terms that disqualify a posting.
+#
+# CRITICAL: "manager" is deliberately NOT in this list, and neither is the
+# substring "manager,". In the sampled data 171 titles contain "manager," and
+# many are exactly the target — e.g. "Product Manager, Safeguards Rare Harms".
+# Excluding on that substring silently destroys the single most important role
+# family. Seniority must be judged on explicit rank words only.
+seniority_exclude:
+  - '\bsenior\b'
+  - '\bsr\.?\b'
+  - '(?<!chief of )\bstaff\b'   # "Chief of Staff" is a target role, not a seniority signal
+  - '\bprincipal\b'
+  - '\bdistinguished\b'
+  - '\bfellow\b'
+  - '\bdirector\b'
+  - '\bhead of\b'
+  - '\bVP\b'
+  - 'vice president'
+  - '\bchief\b(?!\s+of\s+staff)'   # "Chief of Staff" is a target role, not a C-suite one
+  - '\bexecutive\b'
+  - '\bmanager of\b'
+  - 'engineering manager'
+  - 'people manager'
+  - '\blead\b(?!\s*generation)'
+  - '\bII+\b'                      # II, III — level-2+ ladders
+  - '\b(IV|V|VI)\b'
+  - '\b[5-9]\+?\s*years'
+  - '\b1[0-9]\+?\s*years'
+
+# Postings whose titles are never relevant regardless of family match.
+hard_exclude:
+  - '\bintern\b'
+  - 'internship'
+  - '\bco[\s-]?op\b'
+  - '\bPhD\b'
+  - 'post[\s-]?doc'
+  - 'contractor'
+  - '\btemp\b'
+  - 'part[\s-]time'
+
+locations:
+  # exclude_non_us  - drop postings we can positively identify as non-US
+  # none            - keep everything
+  #
+  # Fails OPEN by design: an unrecognised or empty location is KEPT. Missing a
+  # real posting is far more costly than one spurious alert.
+  mode: exclude_non_us
+  non_us_markers:
+    - 'united kingdom'
+    - '\bU\.?K\.?\b'
+    - '\blondon\b'
+    - '\bdublin\b'
+    - '\bireland\b'
+    - '\bcanada\b'
+    - '\btoronto\b'
+    - '\bvancouver\b'
+    - '\bmontreal\b'
+    - '\bindia\b'
+    - '\bbangalore\b'
+    - '\bbengaluru\b'
+    - '\bhyderabad\b'
+    - '\bpune\b'
+    - '\bgurgaon\b'
+    - '\bnoida\b'
+    - '\bchennai\b'
+    - '\bsingapore\b'
+    - '\baustralia\b'
+    - '\bsydney\b'
+    - '\bmelbourne\b'
+    - '\bjapan\b'
+    - '\btokyo\b'
+    - '\bgermany\b'
+    - '\bberlin\b'
+    - '\bmunich\b'
+    - '\bfrance\b'
+    - '\bparis\b'
+    - '\bnetherlands\b'
+    - '\bamsterdam\b'
+    - '\bspain\b'
+    - '\bmadrid\b'
+    - '\bbarcelona\b'
+    - '\bpoland\b'
+    - '\bwarsaw\b'
+    - '\bkrakow\b'
+    - '\bromania\b'
+    - '\bbucharest\b'
+    - '\bhungary\b'
+    - '\bbudapest\b'
+    - '\bisrael\b'
+    - '\btel aviv\b'
+    - '\bbrazil\b'
+    - '\bmexico\b'
+    - '\bchina\b'
+    - '\bbeijing\b'
+    - '\bshanghai\b'
+    - '\bshenzhen\b'
+    - '\btaiwan\b'
+    - '\btaipei\b'
+    - '\bkorea\b'
+    - '\bseoul\b'
+    - '\bswitzerland\b'
+    - '\bzurich\b'
+    - '\bsweden\b'
+    - '\bstockholm\b'
+    - '\bnorway\b'
+    - '\bdenmark\b'
+    - '\bcopenhagen\b'
+    - '\bportugal\b'
+    - '\blisbon\b'
+    - '\bitaly\b'
+    - '\bmilan\b'
+    - '\bEMEA\b'
+    - '\bAPAC\b'
+    - '\bLATAM\b'
+  # Strong US signals. A bare "Remote" is deliberately absent — it is neutral,
+  # not a US marker, so "Remote - Canada" is still correctly dropped while a
+  # plain "Remote" stays (unknown -> keep).
+  us_markers:
+    - '\bunited states\b'
+    - '\bU\.?S\.?A?\.?\b'
+    - '\bNYC?\b'
+    - '\bnew york\b'
+    - '\bsan francisco\b'
+    - '\bSFO?\b'
+    - '\bseattle\b'
+    - '\bboston\b'
+    - '\baustin\b'
+    - '\bchicago\b'
+    - '\bdenver\b'
+    - '\batlanta\b'
+    - '\blos angeles\b'
+    - '\bwashington\b'
+    - '\bpalo alto\b'
+    - '\bmountain view\b'
+    - '\bsunnyvale\b'
+    - '\bsanta clara\b'
+    - '\bredmond\b'
+    - '\bbellevue\b'
+    - '\bcambridge, MA\b'

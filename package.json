@@ -1,0 +1,23 @@
+{
+  "name": "job-radar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sub-minute new-grad job posting detection and Telegram alerting",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env src/index.js",
+    "discover": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env scripts/discover.js",
+    "seed": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env scripts/seed.js",
+    "test-notify": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env scripts/test-notify.js",
+    "latency": "node --no-warnings=ExperimentalWarning --env-file-if-exists=.env scripts/latency-report.js",
+    "check-filter": "node --no-warnings=ExperimentalWarning scripts/check-filter.js",
+    "verify-adapters": "node --no-warnings=ExperimentalWarning scripts/verify-adapters.js",
+    "test": "node --no-warnings=ExperimentalWarning --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "yaml": "^2.5.0"
+  }
+}

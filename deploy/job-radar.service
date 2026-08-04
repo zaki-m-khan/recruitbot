@@ -1,0 +1,40 @@
+[Unit]
+Description=job-radar — sub-minute new-grad job posting alerts
+Documentation=file:///opt/job-radar/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=radar
+Group=radar
+WorkingDirectory=/opt/job-radar
+EnvironmentFile=/opt/job-radar/.env
+ExecStart=/usr/bin/node --no-warnings=ExperimentalWarning src/index.js
+
+# The whole point of the VPS is that it never stops watching, so restart
+# unconditionally and never give up. StartLimitIntervalSec=0 disables systemd's
+# default "give up after 5 restarts in 10s" behaviour, which would otherwise
+# leave the radar permanently dead after a transient crash loop.
+Restart=always
+RestartSec=10
+StartLimitIntervalSec=0
+
+# Logs go to journald: `journalctl -u job-radar -f`
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=job-radar
+
+# Hardening — this process only needs outbound HTTPS and its own data dir.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/job-radar/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

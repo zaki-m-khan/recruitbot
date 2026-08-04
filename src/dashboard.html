@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>job-radar</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #12151a; --muted: #667085; --line: #e3e6ea;
+    --accent: #2f6df6; --good: #17915c; --warn: #b7791f; --bad: #c8372d;
+    --chip: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1116; --panel: #161a21; --ink: #e6e9ee; --muted: #8b94a3; --line: #262c36;
+      --accent: #6f9bff; --good: #3fbf87; --warn: #e0a94a; --bad: #f0705f;
+      --chip: #1e242d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 16px 60px; }
+
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 { font-size: 19px; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 26px 0 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); display: inline-block; }
+  .sub { color: var(--muted); font-size: 12px; }
+  .spacer { flex: 1; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card .n { font-size: 24px; font-weight: 620; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .card .l { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; margin-top: 2px; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+
+  .chart { display: flex; align-items: flex-end; gap: 4px; height: 90px; padding: 12px 14px; }
+  .chart .bar { flex: 1; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+  .chart .bar:hover { opacity: 1; }
+  .chartx { display: flex; gap: 4px; padding: 0 14px 10px; }
+  .chartx span { flex: 1; text-align: center; font-size: 10px; color: var(--muted); overflow: hidden; }
+
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .chip {
+    border: 1px solid var(--line); background: var(--chip); color: var(--ink);
+    padding: 4px 10px; border-radius: 999px; cursor: pointer; font-size: 12.5px;
+  }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip .c { opacity: .65; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  input[type=search], input[type=text] {
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 7px; padding: 5px 9px; font: inherit; font-size: 13px;
+  }
+  input[type=search] { min-width: 200px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--muted); font-weight: 600; padding: 9px 12px; border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; background: var(--panel);
+  }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .co { font-weight: 600; }
+  .ti a { color: inherit; text-decoration: none; }
+  .ti a:hover { color: var(--accent); text-decoration: underline; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .tag {
+    display: inline-block; background: var(--chip); border: 1px solid var(--line);
+    border-radius: 5px; padding: 0 5px; font-size: 10.5px; color: var(--muted); margin-right: 3px;
+  }
+  select {
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 7px; padding: 4px 6px; font: inherit; font-size: 12.5px;
+  }
+  select.s-applied, select.s-screen, select.s-interview, select.s-offer { border-color: var(--good); color: var(--good); }
+  select.s-rejected, select.s-skipped { border-color: var(--line); color: var(--muted); opacity: .7; }
+  select.s-interested { border-color: var(--warn); color: var(--warn); }
+
+  .apply {
+    display: inline-block; background: var(--accent); color: #fff; text-decoration: none;
+    padding: 4px 11px; border-radius: 7px; font-size: 12.5px; font-weight: 550; white-space: nowrap;
+  }
+  .note { width: 100%; min-width: 130px; }
+  .ok { color: var(--good); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  .empty { padding: 34px; text-align: center; color: var(--muted); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; padding: 4px 0; }
+  .scroll { overflow-x: auto; }
+  .flash { transition: background .5s; }
+  .flash.hit { background: color-mix(in srgb, var(--good) 22%, transparent); }
+  @media (max-width: 720px) { .hide-sm { display: none; } .wrap { padding: 14px 10px 50px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>job-radar</h1>
+    <span class="sub"><span class="dot" id="live"></span> <span id="livetext">connecting…</span></span>
+    <span class="spacer"></span>
+    <span class="sub" id="updated"></span>
+  </header>
+
+  <div class="cards" id="cards"></div>
+
+  <h2>Alerts per day (14d)</h2>
+  <div class="panel">
+    <div class="chart" id="chart"></div>
+    <div class="chartx" id="chartx"></div>
+  </div>
+
+  <h2>Application tracker</h2>
+  <div class="filters" id="filters"></div>
+  <div class="filters">
+    <input type="search" id="q" placeholder="Search company or title…" autocomplete="off">
+    <span class="sub" id="count"></span>
+  </div>
+  <div class="panel scroll">
+    <table>
+      <thead><tr>
+        <th>Company</th><th>Role</th><th class="hide-sm">Seen</th>
+        <th>Status</th><th class="hide-sm">Notes / recruiter</th><th></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>Nothing here yet.</div>
+  </div>
+
+  <h2>Source health</h2>
+  <details>
+    <summary id="srcsum">Show all sources</summary>
+    <div class="panel scroll" style="margin-top:8px">
+      <table>
+        <thead><tr>
+          <th>Source</th><th>Tier</th><th>Last success</th><th>Postings</th><th>Status</th>
+        </tr></thead>
+        <tbody id="srcrows"></tbody>
+      </table>
+    </div>
+  </details>
+</div>
+
+<script>
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const api = (p, opts = {}) => fetch(p, {
+  ...opts,
+  headers: { 'Content-Type': 'application/json', ...(TOKEN ? { 'X-Auth-Token': TOKEN } : {}) },
+}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+
+let filter = 'open';
+let search = '';
+let statuses = [];
+let editing = false;   // pause auto-refresh while a field has focus
+let seenFps = new Set();
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf = n => (n ?? 0).toLocaleString();
+
+function ago(ms) {
+  if (!ms) return '';
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return Math.round(s) + 's';
+  if (s < 3600) return Math.round(s / 60) + 'm';
+  if (s < 86400) return Math.round(s / 3600) + 'h';
+  return Math.round(s / 86400) + 'd';
+}
+const dur = ms => ms == null ? '—' : ms < 90000 ? Math.round(ms / 1000) + 's' : Math.round(ms / 60000) + 'm';
+
+async function loadStats() {
+  const s = await api('/api/stats');
+  document.getElementById('cards').innerHTML = [
+    ['Open roles', nf(s.open), 'not yet applied or closed'],
+    ['Matched total', nf(s.matched), 'passed the filter'],
+    ['Alerts 24h', nf(s.alerts24h), nf(s.alerts7d) + ' this week'],
+    ['Detection p50', dur(s.latency.p50), 'p90 ' + dur(s.latency.p90)],
+    ['Sources live', nf(s.sourcesActive), s.sourcesDisabled + ' disabled'],
+    ['Postings scanned', nf(s.postingsTracked), 'across all boards'],
+  ].map(([l, n, sub]) =>
+    `<div class="card"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div>
+     <div class="meta">${esc(sub)}</div></div>`).join('');
+
+  statuses = Object.keys(s.statuses).length ? s.statuses : {};
+  renderFilters(s.statuses, s.open);
+  document.getElementById('live').style.background = 'var(--good)';
+  document.getElementById('livetext').textContent = 'live';
+  document.getElementById('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+}
+
+function renderFilters(counts, open) {
+  const order = ['open', 'new', 'interested', 'applied', 'screen', 'interview', 'offer', 'rejected', 'skipped'];
+  document.getElementById('filters').innerHTML = order.map(k => {
+    const n = k === 'open' ? open : (counts[k] ?? 0);
+    if (!n && k !== 'open' && k !== filter) return '';
+    return `<button class="chip ${filter === k ? 'on' : ''}" data-f="${k}">${k}<span class="c">${n}</span></button>`;
+  }).join('');
+  document.querySelectorAll('[data-f]').forEach(b =>
+    b.onclick = () => { filter = b.dataset.f; loadPostings(); loadStats(); });
+}
+
+async function loadActivity() {
+  const { byDay } = await api('/api/activity');
+  const days = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 86400000);
+    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    days.push({ key, label: d.getDate(), n: byDay.find(x => x.day === key)?.n ?? 0 });
+  }
+  const max = Math.max(1, ...days.map(d => d.n));
+  document.getElementById('chart').innerHTML = days.map(d =>
+    `<div class="bar" style="height:${Math.max(2, (d.n / max) * 100)}%" title="${d.key}: ${d.n} alerts"></div>`).join('');
+  document.getElementById('chartx').innerHTML = days.map(d => `<span>${d.label}</span>`).join('');
+}
+
+async function loadPostings() {
+  const qs = new URLSearchParams({ status: filter, limit: '200' });
+  if (search) qs.set('q', search);
+  const { postings, statuses: all } = await api('/api/postings?' + qs);
+
+  document.getElementById('count').textContent = postings.length + ' shown';
+  document.getElementById('empty').hidden = postings.length > 0;
+
+  document.getElementById('rows').innerHTML = postings.map(p => {
+    const fams = (p.matched || '').split(',').filter(Boolean).map(f => `<span class="tag">${esc(f)}</span>`).join('');
+    const opts = all.map(s => `<option value="${s}" ${p.status === s ? 'selected' : ''}>${s}</option>`).join('');
+    const isNew = !seenFps.has(p.fingerprint) && seenFps.size > 0;
+    return `<tr data-fp="${p.fingerprint}" class="flash ${isNew ? 'hit' : ''}">
+      <td class="co">${esc(p.company)}<div class="meta">${esc(p.ats)}</div></td>
+      <td class="ti"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>
+        <div class="meta">${esc(p.location || '')}</div><div>${fams}</div></td>
+      <td class="hide-sm meta">${ago(p.first_seen_at)} ago</td>
+      <td><select class="s-${p.status}" data-act="status">${opts}</select></td>
+      <td class="hide-sm">
+        <input class="note" type="text" data-act="notes" placeholder="notes…" value="${esc(p.notes || '')}">
+        <input class="note" type="text" data-act="recruiter" placeholder="recruiter…" value="${esc(p.recruiter || '')}" style="margin-top:4px">
+      </td>
+      <td><a class="apply" href="${esc(p.url)}" target="_blank" rel="noopener">Apply</a></td>
+    </tr>`;
+  }).join('');
+
+  postings.forEach(p => seenFps.add(p.fingerprint));
+  wireRows();
+  setTimeout(() => document.querySelectorAll('.flash.hit').forEach(e => e.classList.remove('hit')), 2500);
+}
+
+function wireRows() {
+  document.querySelectorAll('#rows [data-act]').forEach(el => {
+    el.onfocus = () => { editing = true; };
+    el.onblur = () => { editing = false; };
+    const send = async () => {
+      const fp = el.closest('tr').dataset.fp;
+      const body = { [el.dataset.act]: el.value };
+      try {
+        await api('/api/postings/' + fp, { method: 'PATCH', body: JSON.stringify(body) });
+        if (el.dataset.act === 'status') { el.className = 's-' + el.value; loadStats(); }
+      } catch { el.style.borderColor = 'var(--bad)'; }
+    };
+    if (el.tagName === 'SELECT') el.onchange = send;
+    else el.onchange = send; // fires on blur after edit
+  });
+}
+
+async function loadSources() {
+  const { sources } = await api('/api/sources');
+  const bad = sources.filter(s => s.disabled || s.consecutive_failures > 0).length;
+  document.getElementById('srcsum').textContent =
+    `Show all ${sources.length} sources` + (bad ? ` (${bad} need attention)` : ' (all healthy)');
+  document.getElementById('srcrows').innerHTML = sources.map(s => {
+    const state = s.disabled
+      ? `<span class="bad">disabled — ${esc((s.last_error || '').slice(0, 40))}</span>`
+      : s.consecutive_failures > 0
+        ? `<span class="warn">${s.consecutive_failures} fails</span>`
+        : '<span class="ok">ok</span>';
+    return `<tr><td>${esc(s.id)}</td><td class="meta">${s.tier}</td>
+      <td class="meta">${s.last_success_at ? ago(s.last_success_at) + ' ago' : 'never'}</td>
+      <td class="meta">${nf(s.postings)}</td><td>${state}</td></tr>`;
+  }).join('');
+}
+
+let t;
+document.getElementById('q').oninput = e => {
+  search = e.target.value.trim();
+  clearTimeout(t);
+  t = setTimeout(loadPostings, 250);
+};
+
+async function refresh({ force = false } = {}) {
+  if (editing) return;                          // never clobber a field being typed in
+  // Skip periodic polls in a background tab, but always do the first paint:
+  // a tab opened in the background would otherwise sit on "connecting..."
+  // forever and look broken.
+  if (document.hidden && !force) return;
+  try {
+    await Promise.all([loadStats(), loadPostings(), loadActivity(), loadSources()]);
+  } catch (err) {
+    document.getElementById('live').style.background = 'var(--bad)';
+    document.getElementById('livetext').textContent = 'disconnected';
+  }
+}
+
+// Catch up immediately when the tab comes back to the foreground.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refresh({ force: true });
+});
+
+refresh({ force: true });
+setInterval(refresh, 20000);
+</script>
+</body>
+</html>
