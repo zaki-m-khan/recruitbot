@@ -34,6 +34,13 @@ export class Filter {
     this.locationMode = loc.mode ?? 'none';
     this.nonUsMarkers = compile(loc.non_us_markers);
     this.usMarkers = compile(loc.us_markers);
+
+    // Country codes are matched CASE-SENSITIVELY against the raw location, not
+    // the lowercased one. "Riyadh · SA" is Saudi Arabia; the lowercased "sa" is
+    // a substring of far too many ordinary words to risk a case-blind match.
+    // See the collision warning in filters.yml before adding any code here.
+    const codes = (loc.non_us_country_codes ?? []).filter(Boolean);
+    this.nonUsCountryCode = codes.length ? new RegExp(`\\b(?:${codes.join('|')})\\b`) : null;
   }
 
   static fromFile(path = 'config/filters.yml') {
@@ -50,7 +57,8 @@ export class Filter {
    */
   evaluate(posting, { lane = 'fast' } = {}) {
     const title = (posting.title ?? '').toLowerCase();
-    const location = (posting.location ?? '').toLowerCase();
+    const rawLocation = posting.location ?? '';
+    const location = rawLocation.toLowerCase();
 
     if (!title) return reject('empty title');
 
@@ -68,8 +76,12 @@ export class Filter {
     if (senior) return reject(`seniority (${senior.source})`);
 
     // 4. Location. Fails open: unknown or remote-only locations are kept.
+    //
+    // A posting is only dropped when it carries a positive non-US signal AND no
+    // positive US signal, so multi-site listings ("London | New York") survive.
     if (this.locationMode === 'exclude_non_us' && location) {
-      const nonUs = firstMatch(this.nonUsMarkers, location);
+      const nonUs =
+        firstMatch(this.nonUsMarkers, location) ?? this.nonUsCountryCode?.test(rawLocation);
       const us = firstMatch(this.usMarkers, location);
       if (nonUs && !us) return reject(`non-US location (${posting.location})`);
     }

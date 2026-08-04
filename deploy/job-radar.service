@@ -4,6 +4,16 @@ Documentation=file:///opt/job-radar/README.md
 After=network-online.target
 Wants=network-online.target
 
+# Restart forever, no matter how many times it crashes.
+#
+# These MUST live in [Unit], not [Service] — systemd moved them in v229 and
+# silently ignores them in [Service] with only a log warning. Without them,
+# systemd's default "give up after 5 restarts in 10s" applies, which would
+# leave the radar permanently dead after one transient crash loop: exactly the
+# failure this is meant to prevent.
+StartLimitIntervalSec=0
+StartLimitBurst=0
+
 [Service]
 Type=simple
 User=radar
@@ -12,13 +22,10 @@ WorkingDirectory=/opt/job-radar
 EnvironmentFile=/opt/job-radar/.env
 ExecStart=/usr/bin/node --no-warnings=ExperimentalWarning src/index.js
 
-# The whole point of the VPS is that it never stops watching, so restart
-# unconditionally and never give up. StartLimitIntervalSec=0 disables systemd's
-# default "give up after 5 restarts in 10s" behaviour, which would otherwise
-# leave the radar permanently dead after a transient crash loop.
+# The whole point of the VPS is that it never stops watching.
+# (The start-limit directives that make this unconditional live in [Unit].)
 Restart=always
 RestartSec=10
-StartLimitIntervalSec=0
 
 # Logs go to journald: `journalctl -u job-radar -f`
 StandardOutput=journal

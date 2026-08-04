@@ -169,7 +169,15 @@ locations:
   # none            - keep everything
   #
   # Fails OPEN by design: an unrecognised or empty location is KEPT. Missing a
-  # real posting is far more costly than one spurious alert.
+  # real posting is far more costly than one spurious alert. Note the rule in
+  # filter.js is `nonUs && !us` — a posting listing both London and New York is
+  # kept, because the US office is a real option.
+  #
+  # The name list below cannot ever be complete, which is why there is also a
+  # country-code list. It was extended from real leaks: seven of the first 67
+  # alerts were non-US (Dubai, Doha, Riyadh, Dammam, Baabda, Dhaka), and the
+  # blocklist at the time was Europe/India-centric with no Middle East, no
+  # wider South Asia, and no Africa.
   mode: exclude_non_us
   non_us_markers:
     - 'united kingdom'
@@ -235,12 +243,290 @@ locations:
     - '\blisbon\b'
     - '\bitaly\b'
     - '\bmilan\b'
+    # Middle East — the single largest hole in the original list. Four of the
+    # seven observed leaks were SmartRecruiters reposts into Gulf states.
+    - '\bunited arab emirates\b'
+    - '\bU\.A\.E\.?\b'
+    - '\bdubai\b'
+    - '\babu dhabi\b'
+    - '\bqatar\b'
+    - '\bdoha\b'
+    - '\bsaudi\b'
+    - '\briyadh\b'
+    - '\bjeddah\b'
+    - '\bdammam\b'
+    - '\bkuwait\b'
+    - '\bbahrain\b'
+    - '\boman\b'
+    - '\bjordan\b'
+    - '\bamman\b'
+    - '\blebanon\b'
+    - '\bbeirut\b'
+    - '\bjdeideh\b'
+    - '\bbaabda\b'
+    - '\bmiddle east\b'
+    - '\bt(ü|u)rkiye\b'
+    - '\bturkey\b'
+    - '\bistanbul\b'
+    # South and Southeast Asia beyond India
+    - '\bbangladesh\b'
+    - '\bdhaka\b'
+    - '\bpakistan\b'
+    - '\bkarachi\b'
+    - '\blahore\b'
+    - '\bsri lanka\b'
+    - '\bcolombo\b'
+    - '\bnepal\b'
+    - '\bphilippines\b'
+    - '\bmanila\b'
+    - '\bcebu\b'
+    - '\bmalaysia\b'
+    - '\bkuala lumpur\b'
+    - '\bindonesia\b'
+    - '\bjakarta\b'
+    - '\bthailand\b'
+    - '\bbangkok\b'
+    - '\bvietnam\b'
+    - '\bhanoi\b'
+    - '\bho chi minh\b'
+    - '\bhong kong\b'
+    - '\bmacau\b'
+    # Africa
+    - '\begypt\b'
+    - '\bcairo\b'
+    - '\bnigeria\b'
+    - '\blagos\b'
+    - '\bkenya\b'
+    - '\bnairobi\b'
+    - '\bsouth africa\b'
+    - '\bjohannesburg\b'
+    - '\bcape town\b'
+    - '\bmorocco\b'
+    - '\bcasablanca\b'
+    - '\bghana\b'
+    - '\btunisia\b'
+    # Latin America — "Argentina - Buenos Aires" appears on Salesforce's own
+    # new-grad board, so this is not hypothetical.
+    - '\bargentina\b'
+    - '\bbuenos aires\b'
+    - '\bchile\b'
+    - '\bsantiago\b'
+    - '\bcolombia\b'
+    - '\bbogot(á|a)\b'
+    - '\bmedell(í|i)n\b'
+    - '\bperu\b'
+    - '\blima, peru\b'
+    - '\buruguay\b'
+    - '\bmontevideo\b'
+    - '\bcosta rica\b'
+    - '\bpanama\b'
+    - '\bguadalajara\b'
+    - '\bmonterrey\b'
+    - '\bs(ã|a)o paulo\b'
+    - '\brio de janeiro\b'
+    # Rest of Europe
+    - '\bscotland\b'
+    - '\bedinburgh\b'
+    - '\bglasgow\b'
+    - '\bmanchester\b'
+    - '\bbristol\b'
+    - '\bleeds\b'
+    - '\bbelfast\b'
+    - '\bcork\b'
+    - '\baustria\b'
+    - '\bvienna\b'
+    - '\bbelgium\b'
+    - '\bbrussels\b'
+    - '\bczech\b'
+    - '\bprague\b'
+    - '\bbrno\b'
+    - '\bslovakia\b'
+    - '\bbratislava\b'
+    - '\bbulgaria\b'
+    - '\bsofia\b'
+    - '\bserbia\b'
+    - '\bbelgrade\b'
+    - '\bcroatia\b'
+    - '\bzagreb\b'
+    - '\bslovenia\b'
+    - '\bgreece\b'
+    - '\bathens\b'
+    - '\bukraine\b'
+    - '\bkyiv\b'
+    - '\bestonia\b'
+    - '\btallinn\b'
+    - '\blithuania\b'
+    - '\bvilnius\b'
+    - '\blatvia\b'
+    - '\briga\b'
+    - '\bfinland\b'
+    - '\bhelsinki\b'
+    - '\bgeneva\b'
+    - '\bwroc(ł|l)aw\b'
+    - '\bgda(ń|n)sk\b'
+    - '\bcluj\b'
+    - '\bluxembourg\b'
+    - '\bmalta\b'
+    - '\bcyprus\b'
+    - '\bnew zealand\b'
+    - '\bauckland\b'
+    - '\bbrisbane\b'
     - '\bEMEA\b'
     - '\bAPAC\b'
     - '\bLATAM\b'
+    # --- Middle East (the gap that leaked Dubai/Doha/Riyadh/Dammam/Baabda) ---
+    - '\bU\.?A\.?E\.?\b'
+    - '\bemirates\b'
+    - '\bdubai\b'
+    - '\babu dhabi\b'
+    - '\bqatar\b'
+    - '\bdoha\b'
+    - '\bsaudi\b'
+    - '\briyadh\b'
+    - '\bjeddah\b'
+    - '\bdammam\b'
+    - '\bkuwait\b'
+    - '\bbahrain\b'
+    - '\bmanama\b'
+    - '\boman\b'
+    - '\bmuscat\b'
+    - '\blebanon\b'
+    - '\bbeirut\b'
+    - '\bbaabda\b'
+    - '\bjordan\b'
+    - '\bamman\b'
+    - '\bturkey\b'
+    - '\bt(ü|u)rkiye\b'
+    - '\bistanbul\b'
+    # --- Wider South Asia ---
+    - '\bpakistan\b'
+    - '\bkarachi\b'
+    - '\blahore\b'
+    - '\bislamabad\b'
+    - '\bbangladesh\b'
+    - '\bdhaka\b'
+    - '\bsri lanka\b'
+    - '\bcolombo\b'
+    - '\bnepal\b'
+    - '\bkathmandu\b'
+    # --- Southeast / East Asia ---
+    - '\bphilippines\b'
+    - '\bmanila\b'
+    - '\bindonesia\b'
+    - '\bjakarta\b'
+    - '\bvietnam\b'
+    - '\bhanoi\b'
+    - '\bho chi minh\b'
+    - '\bthailand\b'
+    - '\bbangkok\b'
+    - '\bmalaysia\b'
+    - '\bkuala lumpur\b'
+    - '\bhong kong\b'
+    # --- Africa ---
+    - '\bnigeria\b'
+    - '\blagos\b'
+    - '\bkenya\b'
+    - '\bnairobi\b'
+    - '\bsouth africa\b'
+    - '\bjohannesburg\b'
+    - '\bcape town\b'
+    - '\bghana\b'
+    - '\baccra\b'
+    - '\bmorocco\b'
+    - '\bcasablanca\b'
+    - '\begypt\b'
+    - '\bcairo\b'
+    # --- Latin America ---
+    - '\bargentina\b'
+    - '\bbuenos aires\b'
+    - '\bcolombia\b'
+    - '\bbogot(a|á)\b'
+    - '\bchile\b'
+    - '\bsantiago\b'
+    - '\bperu\b'
+    - '\bcosta rica\b'
+    - '\buruguay\b'
+    # --- Remaining Europe ---
+    - '\bbelgium\b'
+    - '\bbrussels\b'
+    - '\baustria\b'
+    - '\bvienna\b'
+    - '\bfinland\b'
+    - '\bhelsinki\b'
+    - '\bgreece\b'
+    - '\bathens\b'
+    - '\bczech\b'
+    - '\bprague\b'
+    - '\bukraine\b'
+    - '\bkyiv\b'
+    - '\bbulgaria\b'
+    - '\bsofia\b'
+    - '\bserbia\b'
+    - '\bbelgrade\b'
+    - '\bcroatia\b'
+    - '\bestonia\b'
+    - '\btallinn\b'
+    - '\blithuania\b'
+    - '\blatvia\b'
+    - '\bluxembourg\b'
+    - '\bscotland\b'
+    - '\bedinburgh\b'
+    - '\bglasgow\b'
+    - '\bwales\b'
+    - '\bcork\b'
+    - '\bgalway\b'
+    # Ambiguous city names are deliberately omitted — Manchester, Birmingham,
+    # Cambridge and Georgia all exist in the US too, and a false drop is worse
+    # than a false alert.
+    - '\bANZ\b'
+    - '\bMENA\b'
+
+  # ISO 3166-1 alpha-2 codes, matched CASE-SENSITIVELY as standalone uppercase
+  # tokens against the raw location string (see filter.js).
+  #
+  # This exists because SmartRecruiters emits a bare country code rather than a
+  # country name — "Riyadh · SA", "Baabda · LB" — which no city list will ever
+  # catch. Codes are generic where names are endless.
+  #
+  # CRITICAL: every code that collides with a US state or territory postal
+  # abbreviation is deliberately ABSENT, because "Mettawa · IL · US" is Illinois
+  # and not Israel, and "Cambridge, MA" is Massachusetts and not Morocco.
+  # Omitted for that reason:
+  #   AL AR AZ CA CO DE GA ID IL IN KY LA MA MD ME MN MO MS MT NC NE PA SC SD TN VA
+  #   (Albania, Argentina, Azerbaijan, Canada, Colombia, Germany, Gabon,
+  #    Indonesia, Israel, India, Cayman Is., Laos, Morocco, Moldova, Montenegro,
+  #    Mongolia, Macao, Montserrat, Malta, North Caledonia, Niger, Panama,
+  #    Seychelles, Sudan, Tunisia, Vatican)
+  # and US/US-affiliated codes: AS GU MP PR VI UM FM MH PW.
+  #
+  # Also omitted are codes that are ordinary English words or common industry
+  # abbreviations, which would fire constantly on this particular job corpus:
+  #   AI (Anguilla — every other employer here is an AI company), IT (Italy),
+  #   IS, NO, NA, TO, ST, AT, BE, BY, DO, MY, SO, AM, PM, RE, AD.
+  # Every omitted country above is still covered by name in non_us_markers.
+  non_us_country_codes:
+    ['AE', 'AF', 'AG', 'AO', 'AQ', 'AU', 'AW', 'AX', 'BA', 'BB', 'BD', 'BF', 'BG', 'BH',
+     'BI', 'BJ', 'BL', 'BM', 'BN', 'BO', 'BQ', 'BR', 'BS', 'BT', 'BW', 'BZ', 'CD', 'CF',
+     'CG', 'CH', 'CI', 'CK', 'CL', 'CM', 'CN', 'CR', 'CU', 'CV', 'CW', 'CY', 'CZ', 'DJ',
+     'DK', 'DM', 'DZ', 'EC', 'EE', 'EG', 'ER', 'ES', 'ET', 'FI', 'FJ', 'FK', 'FO', 'FR',
+     'GB', 'GD', 'GE', 'GF', 'GG', 'GH', 'GI', 'GL', 'GM', 'GN', 'GP', 'GQ', 'GR', 'GT',
+     'GW', 'GY', 'HK', 'HN', 'HR', 'HT', 'HU', 'IE', 'IM', 'IQ', 'IR', 'JE', 'JM', 'JO',
+     'JP', 'KE', 'KG', 'KH', 'KI', 'KM', 'KN', 'KP', 'KR', 'KW', 'KZ', 'LB', 'LC', 'LI',
+     'LK', 'LR', 'LS', 'LT', 'LU', 'LV', 'LY', 'MC', 'MG', 'MK', 'ML', 'MM', 'MQ', 'MR',
+     'MU', 'MV', 'MW', 'MX', 'MY', 'MZ', 'NG', 'NI', 'NL', 'NP', 'NR', 'NU', 'NZ', 'OM',
+     'PE', 'PF', 'PG', 'PH', 'PK', 'PL', 'PN', 'PS', 'PT', 'PY', 'QA', 'RO', 'RS', 'RU',
+     'RW', 'SA', 'SB', 'SE', 'SG', 'SH', 'SI', 'SK', 'SL', 'SM', 'SN', 'SR', 'SS', 'SV',
+     'SX', 'SY', 'SZ', 'TC', 'TD', 'TG', 'TH', 'TJ', 'TK', 'TL', 'TM', 'TR', 'TT', 'TV',
+     'TW', 'TZ', 'UA', 'UG', 'UY', 'UZ', 'VC', 'VE', 'VG', 'VN', 'VU', 'WF', 'WS', 'YE',
+     'YT', 'ZA', 'ZM', 'ZW']
+
   # Strong US signals. A bare "Remote" is deliberately absent — it is neutral,
   # not a US marker, so "Remote - Canada" is still correctly dropped while a
   # plain "Remote" stays (unknown -> keep).
+  #
+  # State names matter more than they look: Workday formats US locations as
+  # "California - San Francisco" and non-US ones as "Argentina - Buenos Aires",
+  # so the state name is often the only positive US signal in the string.
   us_markers:
     - '\bunited states\b'
     - '\bU\.?S\.?A?\.?\b'
@@ -263,3 +549,54 @@ locations:
     - '\bredmond\b'
     - '\bbellevue\b'
     - '\bcambridge, MA\b'
+    # All 50 states + DC, spelled out.
+    - '\balabama\b'
+    - '\balaska\b'
+    - '\barizona\b'
+    - '\barkansas\b'
+    - '\bcalifornia\b'
+    - '\bcolorado\b'
+    - '\bconnecticut\b'
+    - '\bdelaware\b'
+    - '\bflorida\b'
+    # "georgia" is deliberately absent — it is a US state AND a country, and
+    # Atlanta already covers the US case. Tbilisi is caught by the GE code.
+    - '\bhawaii\b'
+    - '\bidaho\b'
+    - '\billinois\b'
+    - '\bindiana\b'
+    - '\biowa\b'
+    - '\bkansas\b'
+    - '\bkentucky\b'
+    - '\blouisiana\b'
+    - '\bmaine\b'
+    - '\bmaryland\b'
+    - '\bmassachusetts\b'
+    - '\bmichigan\b'
+    - '\bminnesota\b'
+    - '\bmississippi\b'
+    - '\bmissouri\b'
+    - '\bmontana\b'
+    - '\bnebraska\b'
+    - '\bnevada\b'
+    - '\bnew hampshire\b'
+    - '\bnew jersey\b'
+    - '\bnew mexico\b'
+    - '\bnorth carolina\b'
+    - '\bnorth dakota\b'
+    - '\bohio\b'
+    - '\boklahoma\b'
+    - '\boregon\b'
+    - '\bpennsylvania\b'
+    - '\brhode island\b'
+    - '\bsouth carolina\b'
+    - '\bsouth dakota\b'
+    - '\btennessee\b'
+    - '\btexas\b'
+    - '\butah\b'
+    - '\bvermont\b'
+    - '\bvirginia\b'
+    - '\bwest virginia\b'
+    - '\bwisconsin\b'
+    - '\bwyoming\b'
+    - '\bD\.?C\.?\b'

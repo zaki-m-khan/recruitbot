@@ -59,7 +59,12 @@ sudo bash $remoteDir/deploy/install.sh
 rm -rf $remoteDir /tmp/job-radar.tar.gz
 "@
 
-& ssh -p $Port -t $Target $remoteCmd
+# No -t: forcing a TTY makes ssh print "Connection to <host> closed." on stderr,
+# and PowerShell escalates native stderr into a terminating NativeCommandError —
+# so a completely successful deploy reported as a failure. The remote user has
+# passwordless sudo, so no TTY is needed. 2>&1 keeps remote stderr as plain
+# output rather than error records.
+& ssh -p $Port $Target $remoteCmd 2>&1 | ForEach-Object { "$_" }
 $code = $LASTEXITCODE
 
 Remove-Item $archive -ErrorAction SilentlyContinue
