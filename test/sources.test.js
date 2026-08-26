@@ -23,28 +23,29 @@ import { Filter } from '../src/filter.js';
 /**
  * Fake Workday endpoint holding `size` postings, paginated 20 at a time.
  *
- * Mirrors two real quirks: `limit` is capped at 20 regardless of what is asked
- * for, and only page 0 reports a truthful `total` (later pages report 0).
+ * Mirrors three real quirks: `limit` is capped at 20 regardless of what is
+ * asked for, only page 0 reports a truthful `total` (later pages report 0), and
+ * an empty search returns the board newest-first.
  */
-function fakeWorkday(size, { matchesQuery = () => true } = {}) {
+function fakeWorkday(size, { ageOf = (i) => i } = {}) {
   const calls = [];
+  // Index 0 is the newest, matching the observed reverse-publication order.
   const all = Array.from({ length: size }, (_, i) => ({
     title: `Role ${i}`,
     externalPath: `/job/Role-${i}`,
     bulletFields: [`JR${i}`],
     locationsText: 'California - San Francisco',
-    postedOn: 'Posted Today',
+    postedOn: ageOf(i) === 0 ? 'Posted Today' : `Posted ${ageOf(i)} Days Ago`,
   }));
 
   return {
     calls,
     async fetchJson(url, { body, etagKey = null } = {}) {
       calls.push({ searchText: body.searchText, offset: body.offset, etagKey });
-      const pool = body.searchText ? all.filter((j) => matchesQuery(j, body.searchText)) : all;
-      const page = pool.slice(body.offset, body.offset + 20);
+      const page = all.slice(body.offset, body.offset + 20);
       return {
         status: 200,
-        json: { jobPostings: page, total: body.offset === 0 ? pool.length : 0 },
+        json: { jobPostings: page, total: body.offset === 0 ? all.length : 0 },
         notModified: false,
         ms: 1,
       };
@@ -66,35 +67,57 @@ describe('workday adapter', () => {
 
     assert.equal(res.postings.length, 36, 'every posting on the board is seen');
     assert.equal(res.fullyEnumerated, true);
-    assert.equal(http.calls.length, 2, 'two requests, versus nine for the keyword path');
+    assert.equal(http.calls.length, 2, 'two requests for the whole board');
     assert.ok(
       http.calls.every((c) => c.searchText === ''),
       'no keyword search is issued for a board we can read in full',
     );
   });
 
-  test('a large board falls back to keyword search and says so', async () => {
-    // Salesforce's External_Career_Site holds 1,490 — 75 requests to enumerate,
-    // against an Akamai-protected host. Keyword search is the only option, and
-    // it only ever returns a slice, which is what fullyEnumerated=false tells
-    // the pipeline so it keeps the churn defence switched on.
-    const http = fakeWorkday(1490);
+  test('a large board reads the newest-first window and never keyword-searches', async () => {
+    // Visa's board holds 731 reqs — 37 requests to enumerate. The old fallback
+    // was a three-query keyword sweep, but searchText is a fuzzy ranker rather
+    // than a filter ("product manager" matches 585 of Visa's 731, "new grad"
+    // returns "Data Analyst"), so it yielded an arbitrary slice and a live
+    // posting could sit outside every window we ever looked at.
+    const http = fakeWorkday(731);
 
     const res = await workday.fetchPostings(TARGET, http);
 
-    assert.equal(res.fullyEnumerated, false);
+    assert.equal(res.fullyEnumerated, false, 'we did not read the whole board');
+    assert.equal(res.dateOrdered, true, 'but the window is a prefix, not a slice');
+    assert.equal(http.calls.length, 3, 'three pages = the 60 newest');
     assert.ok(
-      http.calls.some((c) => c.searchText === 'new grad'),
-      'the default queries are used once enumeration is off the table',
+      http.calls.every((c) => c.searchText === ''),
+      'no keyword query is ever issued',
     );
-    assert.ok(res.postings.length > 20, 'the size-probe page is kept rather than thrown away');
+    assert.deepEqual(
+      http.calls.map((c) => c.offset),
+      [0, 20, 40],
+      'consecutive pages from the top of the list',
+    );
+  });
+
+  test('the newest postings are the ones actually returned', async () => {
+    // The whole strategy rests on this: anything published since the last poll
+    // is at the top, so a 60-posting window is enough to detect it.
+    const http = fakeWorkday(731, { ageOf: (i) => Math.floor(i / 10) });
+
+    const { postings } = await workday.fetchPostings(TARGET, http);
+
+    assert.equal(postings.length, 60);
+    assert.equal(postings[0].title, 'Role 0');
+    assert.ok(
+      postings.every((p) => p.ageDays <= 6),
+      'the window holds the freshest postings, not an arbitrary sample',
+    );
   });
 
   test('the board-size probe is unconditional so a 304 cannot hide `total`', async () => {
     // `total` is the number the mode decision rests on, and it only arrives in
     // a real response body. If the probe could be answered 304 we would have no
-    // basis to choose between enumerating and searching.
-    const http = fakeWorkday(1490);
+    // basis to choose between enumerating and windowing.
+    const http = fakeWorkday(731);
 
     await workday.fetchPostings(TARGET, http);
 

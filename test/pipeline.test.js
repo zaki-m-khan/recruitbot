@@ -17,7 +17,7 @@ import { createPipeline } from '../src/pipeline.js';
 import { makePosting } from '../src/normalize.js';
 import { HttpError } from '../src/http.js';
 
-const settings = { floodThreshold: 25, floodThresholdSlow: 250, maxAlertAgeDays: 7 };
+const settings = { floodThreshold: 25, floodThresholdSlow: 250, maxAlertAgeDays: 7, maxPushesPerCompany: 3 };
 const DAY = 86_400_000;
 const quiet = { info() {}, warn() {}, error() {}, hit() {} };
 
@@ -302,6 +302,45 @@ describe('pipeline', () => {
     assert.equal(telegram.sent.digests.length, 1);
     assert.equal(telegram.sent.digests[0].items.length, 2);
     assert.equal(telegram.sent.digests[0].opts.silent, true);
+  });
+
+  test('one company cannot take over the phone in a single poll', async () => {
+    // Hippocratic AI posts "Agent Deployment Architect" once per city and Axon
+    // does the same with "... - <city>", so a single employer can produce a
+    // run of near-identical pushes. The overflow is digested, never dropped.
+    await build([job('seed')])(FAST);
+
+    const many = [
+      job('seed'),
+      ...Array.from({ length: 6 }, (_, i) =>
+        job(`Forward Deployed Engineer (City ${i})`, { rawId: `hip-${i}` }),
+      ),
+    ];
+
+    const r = await build(many)(FAST);
+
+    assert.equal(r.outcome, 'alerted');
+    assert.equal(telegram.sent.postings.length, 3, 'capped at maxPushesPerCompany');
+    assert.equal(r.capped, 3);
+    assert.equal(telegram.sent.digests.length, 1, 'the rest arrive quietly');
+    assert.equal(telegram.sent.digests[0].items.length, 3);
+    assert.equal(store.trackedCount(), 6, 'all six remain visible in the tracker');
+  });
+
+  test('the cap is per company, so different employers are unaffected', async () => {
+    await build([job('seed')])(FAST);
+
+    const mk = (company, i) =>
+      makePosting({
+        ats: 'greenhouse', tenant: 'acme', company,
+        title: 'Product Manager, Growth', location: 'Austin, TX',
+        url: `https://x/${company}${i}`, rawId: `${company}-${i}`,
+      });
+
+    const r = await build([job('seed'), mk('Alpha', 1), mk('Beta', 1), mk('Gamma', 1), mk('Delta', 1)])(FAST);
+
+    assert.equal(telegram.sent.postings.length, 4, 'four employers, four pushes');
+    assert.equal(r.capped, 0);
   });
 
   test('a posting with no publish time still pushes (fail open)', async () => {

@@ -148,10 +148,15 @@ export function createPipeline({
     // instead. That matters most after downtime: a posting published two days
     // into a laptop-sleep gap is not churn, it is exactly what we want, and the
     // gate would have discarded it in silence.
+    //
+    // A newest-first window carries the same guarantee as a full read: it is a
+    // prefix of a date-sorted list, not a rotating slice, so a posting we have
+    // not seen before is genuinely new to us rather than churn.
+    const trustworthy = result.fullyEnumerated || result.dateOrdered;
     const alertable = [];
     const staleOnes = [];
     for (const posting of fresh) {
-      const churnRisk = !result.fullyEnumerated;
+      const churnRisk = !trustworthy;
       if (churnRisk && posting.ageDays != null && posting.ageDays > MAX_AGE_DAYS) staleOnes.push(posting);
       else alertable.push(posting);
     }
@@ -245,8 +250,46 @@ export function createPipeline({
         else backlog.push(m);
       }
 
-      for (const { posting, evaluation } of urgent) {
-        await deliverInstant(posting, evaluation, detectedAt);
+      // --- Per-company push cap ------------------------------------------------
+      // One employer opening a batch of near-identical reqs should not take over
+      // the phone. Hippocratic AI posts "Agent Deployment Architect" once per
+      // city (Philadelphia, Cleveland, Akron, York); Axon does the same with
+      // "Software Technical Account Manager - <city>". A small AI-recruiting
+      // startup produced 8 of the first 67 alerts, more than OpenAI and
+      // Anthropic combined.
+      //
+      // Capping by company rather than collapsing similar titles is deliberate:
+      // "Product Manager (Growth)" and "Product Manager (Platform)" are
+      // genuinely different jobs, and any title-normalisation clever enough to
+      // merge cities will eventually merge those too. The overflow is demoted to
+      // the digest, never dropped — highest-scoring roles push first.
+      const perCompany = settings.maxPushesPerCompany ?? 3;
+      const pushed = new Map();
+      const overflow = [];
+      const ranked = [...urgent].sort(
+        (a, b) => (b.evaluation?.score ?? 0) - (a.evaluation?.score ?? 0),
+      );
+      for (const m of ranked) {
+        const key = (m.posting.company ?? '').toLowerCase();
+        const n = pushed.get(key) ?? 0;
+        if (n >= perCompany) overflow.push(m);
+        else {
+          pushed.set(key, n + 1);
+          await deliverInstant(m.posting, m.evaluation, detectedAt);
+        }
+      }
+
+      if (overflow.length) {
+        const company = overflow[0].posting.company;
+        await telegram.sendDigest(overflow, {
+          heading: `${overflow.length} more from ${company}`,
+          silent: true,
+        });
+        for (const { posting } of overflow) {
+          store.markNotified(posting.fingerprint);
+          store.recordAlert(posting.fingerprint, null, 'digest');
+        }
+        logger.info(`${id}: ${overflow.length} over the per-company cap, digested`);
       }
 
       if (backlog.length) {
@@ -261,7 +304,12 @@ export function createPipeline({
         logger.info(`${id}: ${backlog.length} stale match(es) digested instead of pushed`);
       }
 
-      return { outcome: 'alerted', count: urgent.length, backlog: backlog.length };
+      return {
+        outcome: 'alerted',
+        count: urgent.length - overflow.length,
+        backlog: backlog.length,
+        capped: overflow.length,
+      };
     }
 
     // Slow lane: one batched digest. Aggregator postings are already 30+ minutes

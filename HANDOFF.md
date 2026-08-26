@@ -59,9 +59,9 @@ update. Hence a long-running daemon with an in-process scheduler.
 ```
 FAST LANE                             SLOW LANE
 target company ATS boards             SimplifyJobs listings.json
-  tier1 ~26 cos  @ 60s                  @ 5 min (upstream is 30 min)
-  tier2 ~400 cos @ 5 min
-  workday        @ 5 min
+  tier1 ~35 cos  @ 60s                  @ 5 min (upstream is 30 min)
+  tier2 ~370 cos @ 5 min
+  workday 106 majors @ 3 min
         |                                     |
         +------------------+------------------+
                            v
@@ -140,11 +140,16 @@ set-difference reads long-published jobs as new whenever the slice shifts.
   anything older than `MAX_ALERT_AGE_DAYS` (7) to a silent digest rather than
   dropping it.
 
-**6. Workday is excluded from tier 2 on purpose.**
-No ETag support, `limit` capped at 20, up to 9 requests per poll. The ~1,278
-discovered Workday boards at tier-2 cadence would be ~12 req/s against
-Akamai-protected hosts — a fast route to an IP ban. Those employers stay covered
-by the aggregator.
+**6. Workday used to be excluded from tier 2 — SUPERSEDED by decision 17.**
+The original reasoning: no ETag support, `limit` capped at 20, up to 9
+requests per poll, so ~1,278 discovered Workday boards at tier-2 cadence
+would be ~12 req/s against Akamai-protected hosts.
+
+The arithmetic was right; the premise was not. A Workday board read
+newest-first costs **3** requests, not 9-16, so 106 hand-picked major
+employers cost ~1.9 req/s. **This exclusion is what caused a Visa APM
+opening to be missed entirely** — Visa's real board is Workday, so it was
+discovered and discarded on every run.
 
 **7. Disabled sources must be unscheduled, not just flagged.**
 `disableSource()` only writes to the DB; the scheduler holds its list in memory.
@@ -159,16 +164,15 @@ re-alert storm. The cost is that a failed send would be lost forever — hence
 publish time, unrecognised format -> alert anyway. A missed posting costs a job
 application; a spurious alert costs three seconds.
 
-**10. Workday picks a strategy per poll; it is not always keyword search.**
+**10. Workday picks a strategy per poll — full read or newest-first window.**
 The adapter probes page 0 with an empty `searchText` (deliberately
-unconditional — a 304 would hide `total`, which is the number the decision
-rests on) and enumerates the whole board when `total <= 200`. Measured on
-Salesforce: `Futureforce_NewGradRoles` is **36 postings**, and the three default
-queries returned 34/33/25 of them across **6 requests** where an empty search
-returns all 36 across **2**. On a board that is already nothing but new-grad
-roles, searching it can only subtract. `External_Career_Site` is **1,490** and
-stays in keyword mode. Only the page-0 `total` is trustworthy — Workday reports
-`total: 0` on later pages of the same query.
+unconditional — a 304 would hide `total`, the number the decision rests on)
+and enumerates the whole board when `total <= FULL_ENUMERATION_MAX` (120),
+otherwise reads the 60 newest. Measured on Salesforce:
+`Futureforce_NewGradRoles` is 36 postings, read completely in 2 requests,
+where the old three-query sweep returned 34/33/25 of them across 6. Only the
+page-0 `total` is trustworthy — Workday reports `total: 0` on later pages.
+Keyword search was removed outright; see decision 17 for why.
 
 **11. The fail-closed age gate applies only to boards we cannot fully see.**
 `fetchPostings` now returns `fullyEnumerated`, and pipeline.js drops nothing
@@ -271,6 +275,59 @@ backfill bucket of decision 13. `updated_time` sharpens it to the minute, but
 publication, so a March req touched five minutes ago would otherwise look brand
 new and earn an instant push.
 
+**17. Workday is read newest-first, and never keyword-searched.**
+This replaced the query sweep after a Visa APM opening was missed entirely.
+Two measurements drove it:
+
+- **`searchText` is a fuzzy relevance ranker, not a filter.** On Visa's
+  731-req board `"product manager"` matches **585** of them, and
+  `"new grad"` returns "Data Analyst". Paging a keyword query therefore
+  yields an arbitrary slice, and a live posting can sit outside every
+  window we ever look at.
+- **An empty `searchText` returns the board in reverse-publication order.**
+  Verified on Visa, Citi, Adobe, Walmart and Salesforce: page 0 reads Today,
+  Today, Yesterday, Yesterday, 2 Days, 2 Days, 6 Days, 8 Days... strictly
+  descending.
+
+So anything new is always at the top. A large board now costs **3 requests**
+(the 60 newest) instead of up to 16, and boards at or under
+`FULL_ENUMERATION_MAX` (120) are still read in full. Both shapes set a flag
+telling the pipeline set-difference is trustworthy: `fullyEnumerated` for a
+complete read, `dateOrdered` for a newest-first prefix. Neither is a rotating
+slice, so the fail-closed age gate stays off for both.
+
+Because the cost collapsed, decision 6 no longer holds and **106 major
+Workday boards are now polled** at 180s — Visa, Citi, Walmart, Adobe, Cisco,
+Disney, Boeing, J&J, Merck, Morgan Stanley, eBay, Samsung, Intel, Micron and
+the rest. Every one was already discovered by `scripts/discover.js` and then
+thrown away. Aggregate cost is roughly 1.9 req/s spread over ~90 distinct
+hosts.
+
+**18. A source returning HTTP 200 with an empty list is now an alarm.**
+This is the bug that hid the Visa hole. A dead SmartRecruiters tenant named
+"Visa" sat in the target list answering 200 with `totalFound: 0`, so
+`consecutive_failures` stayed 0 and `last_success_at` stayed fresh and it
+never looked dark — while the real Visa board went unpolled. health.js keyed
+on *failure*, which is exactly the signal a stale board does not emit, even
+though its own header comment named this as the failure that matters.
+`sources.last_nonempty_at` now records the last time a board returned
+anything, and `checkEmptySources` alarms hourly on the gap. Eleven other
+sources were in this state when the column was added. A board with genuinely
+no openings trips it too — that is intended; either way it is contributing no
+coverage.
+
+**19. No single employer may dominate one poll.**
+A per-company cap (default 3) pushes the highest-scoring roles and demotes
+the rest of that company's batch to the digest. Employers post the same role
+once per city — Hippocratic AI runs "Agent Deployment Architect" across four
+cities, Axon does "... - <city>" — and one small AI-recruiting startup
+produced 8 of the first 67 alerts, more than OpenAI and Anthropic combined.
+
+Capping by company rather than collapsing similar titles is deliberate:
+"Product Manager (Growth)" and "Product Manager (Platform)" are different
+jobs, and any normalisation clever enough to merge cities will eventually
+merge those. Nothing is dropped; the overflow is digested.
+
 ---
 
 ## Current state (as of handoff)
@@ -279,9 +336,9 @@ new and earn an instant push.
   (26 tier-1, 400 tier-2, 1 aggregator), ~50k postings seeded.
 - **7 boards auto-disabled** after repeated 404s (stale slugs from the
   aggregator). Expected, self-healing.
-- **63 tests pass** (`npm test`); 33 filter assertions (`npm run check-filter`);
+- **66 tests pass** (`npm test`); 33 filter assertions (`npm run check-filter`);
   all 8 adapters verified live (`npm run verify-adapters`).
-- **416 targets** (435 before employer exclusions), 33 tier-1.
+- **516 targets**, 106 of them Workday boards of major employers.
 - **Telegram fully working** — token and chat id are in `.env` (gitignored).
 
 ### The open blocker: VPS deployment

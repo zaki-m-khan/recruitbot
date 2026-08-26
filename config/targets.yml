@@ -66,6 +66,731 @@ targets:
     domain: netflix.com
     tier: 1
     manual: true
+  # --- Major Workday employers ---------------------------------------------
+  # Every one of these was discovered by scripts/discover.js and then thrown
+  # away, because Workday used to be excluded from tier 2 on cost grounds.
+  # That is how a Visa APM opening went unseen: the real Visa board lives at
+  # visa.wd5.myworkdayjobs.com/Visa (729 reqs) and was never polled, while a
+  # dead SmartRecruiters tenant named "Visa" sat in the list returning zero.
+  #
+  # The cost argument no longer holds. An empty searchText returns a Workday
+  # board newest-first, so a large board costs 3 requests per poll, not 16.
+  # All boards below were verified live; the trailing number is the req count
+  # at the time of adding.
+  - name: 23andMe
+    ats: workday
+    tenant: 23andme
+    host: 23andme.wd5.myworkdayjobs.com
+    site: 23
+    tier: 1
+    manual: true
+  - name: Abbott
+    ats: workday
+    tenant: abbott
+    host: abbott.wd5.myworkdayjobs.com
+    site: abbottcareers
+    tier: 1
+    manual: true
+  - name: Abbott
+    ats: workday
+    tenant: abbott
+    host: abbott.wd5.myworkdayjobs.com
+    site: abbottcareers2
+    tier: 1
+    manual: true
+  - name: Adobe
+    ats: workday
+    tenant: adobe
+    host: adobe.wd5.myworkdayjobs.com
+    site: external_experienced
+    tier: 1
+    manual: true
+  - name: Amgen
+    ats: workday
+    tenant: amgen
+    host: amgen.wd1.myworkdayjobs.com
+    site: careers
+    tier: 1
+    manual: true
+  - name: Analog Devices
+    ats: workday
+    tenant: analogdevices
+    host: analogdevices.wd1.myworkdayjobs.com
+    site: External
+    tier: 1
+    manual: true
+  - name: Ancestry
+    ats: workday
+    tenant: ancestry
+    host: ancestry.wd501.myworkdayjobs.com
+    site: Careers
+    tier: 1
+    manual: true
+  - name: Applied Materials
+    ats: workday
+    tenant: amat
+    host: amat.wd1.myworkdayjobs.com
+    site: External
+    tier: 1
+    manual: true
+  - name: ASML
+    ats: workday
+    tenant: asml
+    host: asml.wd3.myworkdayjobs.com
+    site: asmlext1
+    tier: 1
+    manual: true
+  - name: "AT&T"
+    ats: workday
+    tenant: att
+    host: att.wd1.myworkdayjobs.com
+    site: ATTGeneral
+    tier: 1
+    manual: true
+  - name: Autodesk
+    ats: workday
+    tenant: autodesk
+    host: autodesk.wd1.myworkdayjobs.com
+    site: Ext
+    tier: 1
+    manual: true
+  - name: Best Buy
+    ats: workday
+    tenant: bestbuycanada
+    host: bestbuycanada.wd3.myworkdayjobs.com
+    site: BestBuyCA_Career
+    tier: 1
+    manual: true
+  - name: BlackRock
+    ats: workday
+    tenant: blackrock
+    host: blackrock.wd1.myworkdayjobs.com
+    site: BlackRock_Early_Careers_Program
+    tier: 1
+    manual: true
+  - name: Blackstone
+    ats: workday
+    tenant: blackstone
+    host: blackstone.wd1.myworkdayjobs.com
+    site: bx_external_site
+    tier: 1
+    manual: true
+  - name: Blue Origin
+    ats: workday
+    tenant: blueorigin
+    host: blueorigin.wd5.myworkdayjobs.com
+    site: blueorigin
+    tier: 1
+    manual: true
+  - name: Bristol Myers Squibb
+    ats: workday
+    tenant: bristolmyerssquibb
+    host: bristolmyerssquibb.wd5.myworkdayjobs.com
+    site: bms
+    tier: 1
+    manual: true
+  - name: Broadcom Limited
+    ats: workday
+    tenant: broadcom
+    host: broadcom.wd1.myworkdayjobs.com
+    site: external_career
+    tier: 1
+    manual: true
+  - name: Cadence Design Systems
+    ats: workday
+    tenant: cadence
+    host: cadence.wd1.myworkdayjobs.com
+    site: University_Talent
+    tier: 1
+    manual: true
+  - name: Cadence Design Systems
+    ats: workday
+    tenant: cadence
+    host: cadence.wd1.myworkdayjobs.com
+    site: University_CST
+    tier: 1
+    manual: true
+  - name: Cadence Design Systems
+    ats: workday
+    tenant: cadence
+    host: cadence.wd1.myworkdayjobs.com
+    site: External_Careers
+    tier: 1
+    manual: true
+  - name: Cadence Design Systems
+    ats: workday
+    tenant: cadence
+    host: cadence.wd1.myworkdayjobs.com
+    site: Univ_Careers
+    tier: 1
+    manual: true
+  - name: Cadence Design Systems
+    ats: workday
+    tenant: cadence
+    host: cadence.wd1.myworkdayjobs.com
+    site: University_Talent_NCG
+    tier: 1
+    manual: true
+  - name: Caterpillar Inc.
+    ats: workday
+    tenant: cat
+    host: cat.wd5.myworkdayjobs.com
+    site: CaterpillarCareers
+    tier: 1
+    manual: true
+  - name: Chevron Corporation
+    ats: workday
+    tenant: chevron
+    host: chevron.wd5.myworkdayjobs.com
+    site: University
+    tier: 1
+    manual: true
+  - name: Cisco
+    ats: workday
+    tenant: cisco
+    host: cisco.wd5.myworkdayjobs.com
+    site: cisco_careers
+    tier: 1
+    manual: true
+  - name: Citi
+    ats: workday
+    tenant: citi
+    host: citi.wd5.myworkdayjobs.com
+    site: 2
+    tier: 1
+    manual: true
+  - name: Crowdstrike
+    ats: workday
+    tenant: crowdstrike
+    host: crowdstrike.wd5.myworkdayjobs.com
+    site: crowdstrikecareers
+    tier: 1
+    manual: true
+  - name: Danaher Corporation
+    ats: workday
+    tenant: danaher
+    host: danaher.wd1.myworkdayjobs.com
+    site: danaherjobs
+    tier: 1
+    manual: true
+  - name: Dow Jones
+    ats: workday
+    tenant: dowjones
+    host: dowjones.wd1.myworkdayjobs.com
+    site: Dow_Jones_Career
+    tier: 1
+    manual: true
+  - name: eBay
+    ats: workday
+    tenant: ebay
+    host: ebay.wd5.myworkdayjobs.com
+    site: apply
+    tier: 1
+    manual: true
+  - name: Equifax
+    ats: workday
+    tenant: equifax
+    host: equifax.wd5.myworkdayjobs.com
+    site: UR_External
+    tier: 1
+    manual: true
+  - name: Equifax
+    ats: workday
+    tenant: equifax
+    host: equifax.wd5.myworkdayjobs.com
+    site: external
+    tier: 1
+    manual: true
+  - name: Expedia Group
+    ats: workday
+    tenant: expedia
+    host: expedia.wd108.myworkdayjobs.com
+    site: search
+    tier: 1
+    manual: true
+  - name: F5
+    ats: workday
+    tenant: ffive
+    host: ffive.wd5.myworkdayjobs.com
+    site: f5jobs
+    tier: 1
+    manual: true
+  - name: Fidelity Investments
+    ats: workday
+    tenant: fmr
+    host: fmr.wd1.myworkdayjobs.com
+    site: fidelitycareers
+    tier: 1
+    manual: true
+  - name: Franklin Templeton
+    ats: workday
+    tenant: franklintempleton
+    host: franklintempleton.wd5.myworkdayjobs.com
+    site: Primary-External-1
+    tier: 1
+    manual: true
+  - name: Freddie Mac
+    ats: workday
+    tenant: freddiemac
+    host: freddiemac.wd5.myworkdayjobs.com
+    site: External
+    tier: 1
+    manual: true
+  - name: Gartner
+    ats: workday
+    tenant: gartner
+    host: gartner.wd5.myworkdayjobs.com
+    site: EXT
+    tier: 1
+    manual: true
+  - name: GE Healthcare
+    ats: workday
+    tenant: gehc
+    host: gehc.wd5.myworkdayjobs.com
+    site: GEHC_ExternalSite
+    tier: 1
+    manual: true
+  - name: GE Vernova
+    ats: workday
+    tenant: gevernova
+    host: gevernova.wd5.myworkdayjobs.com
+    site: vernova_externalsite
+    tier: 1
+    manual: true
+  - name: General Dynamics Information Technology
+    ats: workday
+    tenant: gdit
+    host: gdit.wd5.myworkdayjobs.com
+    site: external_career_site
+    tier: 1
+    manual: true
+  - name: General Motors
+    ats: workday
+    tenant: generalmotors
+    host: generalmotors.wd5.myworkdayjobs.com
+    site: Careers_GM
+    tier: 1
+    manual: true
+  - name: GlobalFoundries
+    ats: workday
+    tenant: globalfoundries
+    host: globalfoundries.wd1.myworkdayjobs.com
+    site: External
+    tier: 1
+    manual: true
+  - name: Hewlett Packard (HP)
+    ats: workday
+    tenant: hp
+    host: hp.wd5.myworkdayjobs.com
+    site: EXTEU-AC-CareerSite
+    tier: 1
+    manual: true
+  - name: Hewlett Packard Enterprise
+    ats: workday
+    tenant: hpe
+    host: hpe.wd5.myworkdayjobs.com
+    site: acjobsite
+    tier: 1
+    manual: true
+  - name: Illumina
+    ats: workday
+    tenant: illumina
+    host: illumina.wd1.myworkdayjobs.com
+    site: illumina-careers
+    tier: 1
+    manual: true
+  - name: Intel
+    ats: workday
+    tenant: intel
+    host: intel.wd1.myworkdayjobs.com
+    site: external
+    tier: 1
+    manual: true
+  - name: Invesco
+    ats: workday
+    tenant: invesco
+    host: invesco.wd1.myworkdayjobs.com
+    site: IVZ
+    tier: 1
+    manual: true
+  - name: IQVIA
+    ats: workday
+    tenant: iqvia
+    host: iqvia.wd1.myworkdayjobs.com
+    site: IQVIA
+    tier: 1
+    manual: true
+  - name: "Johnson & Johnson"
+    ats: workday
+    tenant: jj
+    host: jj.wd5.myworkdayjobs.com
+    site: JJ
+    tier: 1
+    manual: true
+  - name: KLA
+    ats: workday
+    tenant: kla
+    host: kla.wd1.myworkdayjobs.com
+    site: Search
+    tier: 1
+    manual: true
+  - name: KLA
+    ats: workday
+    tenant: kla
+    host: kla.wd1.myworkdayjobs.com
+    site: UR
+    tier: 1
+    manual: true
+  - name: KLA Corporation
+    ats: workday
+    tenant: kla
+    host: kla.wd1.myworkdayjobs.com
+    site: AnnArbor
+    tier: 1
+    manual: true
+  - name: Leidos
+    ats: workday
+    tenant: leidos
+    host: leidos.wd5.myworkdayjobs.com
+    site: External
+    tier: 1
+    manual: true
+  - name: "LexisNexis Legal & Professional"
+    ats: workday
+    tenant: relx
+    host: relx.wd3.myworkdayjobs.com
+    site: LexisNexisLegal
+    tier: 1
+    manual: true
+  - name: LexisNexis Risk Solutions
+    ats: workday
+    tenant: relx
+    host: relx.wd3.myworkdayjobs.com
+    site: RiskSolutions
+    tier: 1
+    manual: true
+  - name: Live Nation Entertainment
+    ats: workday
+    tenant: livenation
+    host: livenation.wd503.myworkdayjobs.com
+    site: LNExternalSite
+    tier: 1
+    manual: true
+  - name: "Marsh & McLennan"
+    ats: workday
+    tenant: mmc
+    host: mmc.wd1.myworkdayjobs.com
+    site: mmc
+    tier: 1
+    manual: true
+  - name: Marvell
+    ats: workday
+    tenant: marvell
+    host: marvell.wd1.myworkdayjobs.com
+    site: MarvellCareers2
+    tier: 1
+    manual: true
+  - name: Marvell
+    ats: workday
+    tenant: marvell
+    host: marvell.wd1.myworkdayjobs.com
+    site: MarvellCareers
+    tier: 1
+    manual: true
+  - name: Mastercard
+    ats: workday
+    tenant: mastercard
+    host: mastercard.wd1.myworkdayjobs.com
+    site: Campus
+    tier: 1
+    manual: true
+  - name: Mastercard
+    ats: workday
+    tenant: mastercard
+    host: mastercard.wd1.myworkdayjobs.com
+    site: CorporateCareers
+    tier: 1
+    manual: true
+  - name: McKesson
+    ats: workday
+    tenant: mckesson
+    host: mckesson.wd3.myworkdayjobs.com
+    site: External_Careers
+    tier: 1
+    manual: true
+  - name: Merck
+    ats: workday
+    tenant: msd
+    host: msd.wd5.myworkdayjobs.com
+    site: searchjobs
+    tier: 1
+    manual: true
+  - name: Micron Technology
+    ats: workday
+    tenant: micron
+    host: micron.wd1.myworkdayjobs.com
+    site: External
+    tier: 1
+    manual: true
+  - name: Morgan Stanley
+    ats: workday
+    tenant: ms
+    host: ms.wd5.myworkdayjobs.com
+    site: External
+    tier: 1
+    manual: true
+  - name: Motorola
+    ats: workday
+    tenant: motorolasolutions
+    host: motorolasolutions.wd5.myworkdayjobs.com
+    site: Careers
+    tier: 1
+    manual: true
+  - name: Nationwide
+    ats: workday
+    tenant: nationwide
+    host: nationwide.wd1.myworkdayjobs.com
+    site: Nationwide_Career
+    tier: 1
+    manual: true
+  - name: Northrop Grumman
+    ats: workday
+    tenant: ngc
+    host: ngc.wd1.myworkdayjobs.com
+    site: Northrop_Grumman_External_Site
+    tier: 1
+    manual: true
+  - name: Northwestern Mutual
+    ats: workday
+    tenant: northwesternmutual
+    host: northwesternmutual.wd5.myworkdayjobs.com
+    site: corporate-careers
+    tier: 1
+    manual: true
+  - name: Novartis
+    ats: workday
+    tenant: novartis
+    host: novartis.wd3.myworkdayjobs.com
+    site: Novartis_Careers
+    tier: 1
+    manual: true
+  - name: NXP Semiconductors
+    ats: workday
+    tenant: nxp
+    host: nxp.wd3.myworkdayjobs.com
+    site: careers
+    tier: 1
+    manual: true
+  - name: Palo Alto Networks
+    ats: workday
+    tenant: paloaltonetworks
+    host: paloaltonetworks.wd5.myworkdayjobs.com
+    site: panwexternalcareers
+    tier: 1
+    manual: true
+  - name: Philips
+    ats: workday
+    tenant: philips
+    host: philips.wd3.myworkdayjobs.com
+    site: jobs-and-careers
+    tier: 1
+    manual: true
+  - name: PIMCO
+    ats: workday
+    tenant: pimco
+    host: pimco.wd1.myworkdayjobs.com
+    site: pimco-careers
+    tier: 1
+    manual: true
+  - name: PNC Financial Services
+    ats: workday
+    tenant: pnc
+    host: pnc.wd5.myworkdayjobs.com
+    site: External
+    tier: 1
+    manual: true
+  - name: Procore Technologies
+    ats: workday
+    tenant: procore
+    host: procore.wd12.myworkdayjobs.com
+    site: Procore_External_Careers
+    tier: 1
+    manual: true
+  - name: "Procter & Gamble (P&G)"
+    ats: workday
+    tenant: pg
+    host: pg.wd5.myworkdayjobs.com
+    site: 1000
+    tier: 1
+    manual: true
+  - name: Prudential Financial
+    ats: workday
+    tenant: pru
+    host: pru.wd5.myworkdayjobs.com
+    site: Careers
+    tier: 1
+    manual: true
+  - name: PTC
+    ats: workday
+    tenant: ptc
+    host: ptc.wd1.myworkdayjobs.com
+    site: ptc
+    tier: 1
+    manual: true
+  - name: Raymond James Financial
+    ats: workday
+    tenant: raymondjames
+    host: raymondjames.wd1.myworkdayjobs.com
+    site: RaymondJamesCareers
+    tier: 1
+    manual: true
+  - name: RELX
+    ats: workday
+    tenant: relx
+    host: relx.wd3.myworkdayjobs.com
+    site: relx
+    tier: 1
+    manual: true
+  - name: RTX
+    ats: workday
+    tenant: globalhr
+    host: globalhr.wd5.myworkdayjobs.com
+    site: rec_rtx_ext_gateway
+    tier: 1
+    manual: true
+  - name: "S&P Global "
+    ats: workday
+    tenant: spgi
+    host: spgi.wd5.myworkdayjobs.com
+    site: SPGI_Careers
+    tier: 1
+    manual: true
+  - name: Samsung
+    ats: workday
+    tenant: sec
+    host: sec.wd3.myworkdayjobs.com
+    site: Samsung_Careers
+    tier: 1
+    manual: true
+  - name: State Street
+    ats: workday
+    tenant: statestreet
+    host: statestreet.wd1.myworkdayjobs.com
+    site: Global
+    tier: 1
+    manual: true
+  - name: Stryker
+    ats: workday
+    tenant: stryker
+    host: stryker.wd1.myworkdayjobs.com
+    site: StrykerCareers
+    tier: 1
+    manual: true
+  - name: Texas Capital Bank
+    ats: workday
+    tenant: texascapitalbank
+    host: texascapitalbank.wd12.myworkdayjobs.com
+    site: Careers
+    tier: 1
+    manual: true
+  - name: The Aerospace Corporation
+    ats: workday
+    tenant: aero
+    host: aero.wd5.myworkdayjobs.com
+    site: external
+    tier: 1
+    manual: true
+  - name: The Boeing Company
+    ats: workday
+    tenant: boeing
+    host: boeing.wd1.myworkdayjobs.com
+    site: EXTERNAL_CAREERS
+    tier: 1
+    manual: true
+  - name: The Federal Reserve System
+    ats: workday
+    tenant: rb
+    host: rb.wd5.myworkdayjobs.com
+    site: FRS
+    tier: 1
+    manual: true
+  - name: The Home Depot
+    ats: workday
+    tenant: homedepot
+    host: homedepot.wd5.myworkdayjobs.com
+    site: careerdepot
+    tier: 1
+    manual: true
+  - name: The Walt Disney Company
+    ats: workday
+    tenant: disney
+    host: disney.wd5.myworkdayjobs.com
+    site: disneycareer
+    tier: 1
+    manual: true
+  - name: Thermo Fisher Scientific
+    ats: workday
+    tenant: thermofisher
+    host: thermofisher.wd5.myworkdayjobs.com
+    site: ThermoFisherCareers
+    tier: 1
+    manual: true
+  - name: United Parcel Service (UPS)
+    ats: workday
+    tenant: hcmportal
+    host: hcmportal.wd5.myworkdayjobs.com
+    site: Search
+    tier: 1
+    manual: true
+  - name: USAA
+    ats: workday
+    tenant: usaa
+    host: usaa.wd1.myworkdayjobs.com
+    site: USAAJOBSWD
+    tier: 1
+    manual: true
+  - name: Visa
+    ats: workday
+    tenant: visa
+    host: visa.wd5.myworkdayjobs.com
+    site: Visa
+    tier: 1
+    manual: true
+  - name: Walmart
+    ats: workday
+    tenant: walmart
+    host: walmart.wd504.myworkdayjobs.com
+    site: WalmartExternal
+    tier: 1
+    manual: true
+  - name: Wellington Management
+    ats: workday
+    tenant: wellington
+    host: wellington.wd5.myworkdayjobs.com
+    site: Campus
+    tier: 1
+    manual: true
+  - name: Wellington Management
+    ats: workday
+    tenant: wellington
+    host: wellington.wd5.myworkdayjobs.com
+    site: external
+    tier: 1
+    manual: true
+  - name: Workday
+    ats: workday
+    tenant: workday
+    host: workday.wd5.myworkdayjobs.com
+    site: Workday_Jobs
+    tier: 1
+    manual: true
+  - name: Zebra Technologies
+    ats: workday
+    tenant: zebra
+    host: zebra.wd501.myworkdayjobs.com
+    site: Zebra_careers
+    tier: 1
+    manual: true
   # --- Generated below ------------------------------------------------------
   - name: ServiceNow
     ats: smartrecruiters
@@ -186,11 +911,6 @@ targets:
   - name: AbbVie
     ats: smartrecruiters
     tenant: AbbVie
-    tier: 2
-    maxPages: 3
-  - name: Visa
-    ats: smartrecruiters
-    tenant: Visa
     tier: 2
     maxPages: 3
   - name: StubHub

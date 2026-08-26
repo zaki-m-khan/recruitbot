@@ -23,6 +23,9 @@ export class Health {
 
   start() {
     this.timers.push(setInterval(() => this.checkDarkSources().catch(() => {}), 5 * 60_000));
+    // Hourly, not every 5 minutes: an empty board is a slow-burning problem,
+    // and the alarm is deduplicated by id anyway.
+    this.timers.push(setInterval(() => this.checkEmptySources().catch(() => {}), 60 * 60_000));
     this.timers.push(setInterval(() => this.maybeDailyDigest().catch(() => {}), 10 * 60_000));
   }
 
@@ -55,6 +58,46 @@ export class Health {
     await this.telegram.sendNotice(
       `⚠️ <b>${fresh.length} source(s) went dark</b>\n` +
         `No successful parse in ${this.settings.darkSourceMinutes}m:\n${lines.join('\n')}${more}`,
+    );
+    this.store.recordAlert('health', null, 'health');
+  }
+
+  /**
+   * Alarm on sources that poll fine but return nothing.
+   *
+   * checkDarkSources keys on failure, which is precisely the signal a stale
+   * board does not emit: it answers HTTP 200 with an empty list, so it stays
+   * at zero consecutive failures and a fresh last_success_at forever. That is
+   * how a decoy SmartRecruiters tenant occupied the "Visa" slot in the target
+   * list while the real Visa board was never polled at all.
+   *
+   * A board with genuinely no openings trips this too. That is intended —
+   * either way it is contributing no coverage and is worth knowing about.
+   */
+  async checkEmptySources() {
+    const empty = this.store.emptySources(this.settings.emptySourceHours ?? 24);
+    const key = (d) => `empty:${d.id}`;
+    const fresh = empty.filter((d) => !this.alarmed.has(key(d)));
+
+    for (const id of [...this.alarmed]) {
+      if (id.startsWith('empty:') && !empty.some((d) => key(d) === id)) this.alarmed.delete(id);
+    }
+    if (!fresh.length) return;
+    for (const d of fresh) this.alarmed.add(key(d));
+
+    const lines = fresh
+      .slice(0, 15)
+      .map(
+        (d) =>
+          `• <code>${d.id}</code> — ` +
+          (d.last_nonempty_at ? 'nothing returned in a while' : 'never returned a posting'),
+      );
+    const more = fresh.length > 15 ? `\n…and ${fresh.length - 15} more` : '';
+
+    await this.telegram.sendNotice(
+      `🕳 <b>${fresh.length} source(s) returning nothing</b>\n` +
+        'They poll successfully but the board is empty — often a dead slug ' +
+        `masking a real employer:\n${lines.join('\n')}${more}`,
     );
     this.store.recordAlert('health', null, 'health');
   }

@@ -87,6 +87,12 @@ exclude:
   - '\bartech\b'
   - '\bcompunnel\b'
   - 'russell tobin'
+  # An AI-recruiting marketplace, not an employer. Its Ashby board carries
+  # working-student roles, Vienna/Berlin marketing posts and a literal
+  # 'Test Update 1784268523326' entry, yet its AI-engineer titles matched the
+  # taxonomy perfectly: 8 of the first 67 alerts, more than OpenAI and
+  # Anthropic combined.
+  - '\bclera\b'
 
   # --- Job-repost aggregators ------------------------------------------------
   # Not an employer. Reposts other companies' listings, which double-counts them

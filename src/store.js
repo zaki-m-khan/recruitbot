@@ -49,6 +49,10 @@ CREATE TABLE IF NOT EXISTS sources (
   consecutive_failures INTEGER NOT NULL DEFAULT 0,
   last_error           TEXT,
   last_count           INTEGER,
+  -- Last time this source returned at least one posting. A board can answer
+  -- HTTP 200 with an empty list indefinitely, and nothing else in this table
+  -- tells that apart from a genuinely quiet week. See Store#emptySources.
+  last_nonempty_at     INTEGER,
   disabled             INTEGER NOT NULL DEFAULT 0
 );
 
@@ -101,6 +105,7 @@ export class Store {
     this.db.exec('PRAGMA journal_mode = WAL;');
     this.db.exec('PRAGMA synchronous = NORMAL;');
     this.db.exec(SCHEMA);
+    this.#migrate();
 
     this.q = {
       getEtag: this.db.prepare('SELECT etag FROM etags WHERE key = ?'),
@@ -122,7 +127,9 @@ export class Store {
       sourceAttempt: this.db.prepare('UPDATE sources SET last_attempt_at = ? WHERE id = ?'),
       sourceOk: this.db.prepare(
         `UPDATE sources SET last_success_at = ?, consecutive_failures = 0,
-         last_error = NULL, last_count = ? WHERE id = ?`,
+         last_error = NULL, last_count = ?,
+         last_nonempty_at = CASE WHEN ? > 0 THEN ? ELSE last_nonempty_at END
+         WHERE id = ?`,
       ),
       sourceFail: this.db.prepare(
         `UPDATE sources SET consecutive_failures = consecutive_failures + 1,
@@ -137,6 +144,22 @@ export class Store {
         'INSERT INTO meta(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v',
       ),
     };
+  }
+
+  /**
+   * Additive schema migrations.
+   *
+   * node:sqlite has no "ADD COLUMN IF NOT EXISTS" and throws on a duplicate,
+   * so the table shape is probed first. Existing rows are backfilled from
+   * last_success_at where the source has been returning postings, so an
+   * upgrade does not report every healthy board as newly empty.
+   */
+  #migrate() {
+    const cols = this.db.prepare('PRAGMA table_info(sources)').all().map((c) => c.name);
+    if (!cols.includes('last_nonempty_at')) {
+      this.db.exec('ALTER TABLE sources ADD COLUMN last_nonempty_at INTEGER');
+      this.db.exec('UPDATE sources SET last_nonempty_at = last_success_at WHERE last_count > 0');
+    }
   }
 
   // --- ETag cache -----------------------------------------------------------
@@ -250,7 +273,8 @@ export class Store {
   }
 
   noteSuccess(id, count) {
-    this.q.sourceOk.run(Date.now(), count, id);
+    const now = Date.now();
+    this.q.sourceOk.run(now, count, count, now, id);
   }
 
   noteFailure(id, error) {
@@ -329,6 +353,32 @@ export class Store {
       .prepare('SELECT latency_ms FROM alerts WHERE latency_ms IS NOT NULL AND sent_at >= ?')
       .all(sinceMs)
       .map((r) => r.latency_ms);
+  }
+
+  /**
+   * Sources that poll successfully but have not returned a posting in a long
+   * time — or ever.
+   *
+   * This is the failure health.js was always meant to catch and could not: a
+   * stale board answers HTTP 200 with an empty list, so consecutive_failures
+   * stays 0, last_success_at stays fresh, and it never looks dark. The
+   * SmartRecruiters tenant "Visa" sat in the target list like this while the
+   * real Visa board (Workday, 729 postings) went unpolled — the reason an
+   * APM opening was missed entirely.
+   */
+  emptySources(hours = 24) {
+    const cutoff = Date.now() - hours * 3_600_000;
+    return this.db
+      .prepare(
+        `SELECT id, ats, tenant, last_count, last_success_at, last_nonempty_at
+         FROM sources
+         WHERE disabled = 0
+           AND last_success_at IS NOT NULL
+           AND last_success_at >= ?
+           AND (last_nonempty_at IS NULL OR last_nonempty_at < ?)
+         ORDER BY id`,
+      )
+      .all(cutoff, cutoff);
   }
 
   counts() {

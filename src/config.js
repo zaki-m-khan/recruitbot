@@ -33,7 +33,7 @@ export function loadSettings(env = process.env) {
 
     tier1IntervalS: num(env.TIER1_INTERVAL_S, 60),
     tier2IntervalS: num(env.TIER2_INTERVAL_S, 300),
-    workdayIntervalS: num(env.WORKDAY_INTERVAL_S, 300),
+    workdayIntervalS: num(env.WORKDAY_INTERVAL_S, 180),
     aggregatorIntervalS: num(env.AGGREGATOR_INTERVAL_S, 300),
 
     floodThreshold: num(env.FLOOD_THRESHOLD, 25),
@@ -44,6 +44,12 @@ export function loadSettings(env = process.env) {
     // A posting whose real publish time is older than this is demoted from an
     // instant push to a digest entry. Nothing is dropped — see pipeline.js.
     maxAlertAgeDays: num(env.MAX_ALERT_AGE_DAYS, 7),
+    // One employer opening a batch of near-identical reqs (the same role once
+    // per city) should not take over the phone. The overflow is digested, not
+    // dropped. See the per-company cap in pipeline.js.
+    maxPushesPerCompany: num(env.MAX_PUSHES_PER_COMPANY, 3),
+    // Hours a source may keep returning zero postings before health.js alarms.
+    emptySourceHours: num(env.EMPTY_SOURCE_HOURS, 24),
     darkSourceMinutes: num(env.DARK_SOURCE_MINUTES, 30),
     maxPerHost: num(env.MAX_PER_HOST, 4),
     maxConcurrentPolls: num(env.MAX_CONCURRENT_POLLS, defaultConcurrency()),
