@@ -42,6 +42,7 @@ export function makePosting({
   applyUrl = null,
   postedAt = null,
   rawId,
+  description = '',
 }) {
   return {
     ats,
@@ -53,6 +54,10 @@ export function makePosting({
     applyUrl: applyUrl || url,
     postedAt: postedAt ?? null,
     rawId: String(rawId),
+    // Used only for career-level classification and never persisted — the
+    // `seen` table has no description column. Ashby and Lever already include
+    // it in the payload we fetch, so carrying it costs nothing there.
+    description: description ?? '',
     fingerprint: fingerprint(ats, tenant, rawId),
   };
 }

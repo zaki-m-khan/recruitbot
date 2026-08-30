@@ -94,7 +94,7 @@ describe('pipeline', () => {
   });
 
   test('cold start seeds silently and sends zero alerts', async () => {
-    const postings = [job('Product Manager, Growth'), job('Machine Learning Engineer, New Grad')];
+    const postings = [job('Product Manager, Growth - New Grad'), job('Machine Learning Engineer, New Grad')];
     const run = build(postings);
 
     const r = await run(FAST);
@@ -105,7 +105,7 @@ describe('pipeline', () => {
   });
 
   test('already-seen postings produce no alerts on the next poll', async () => {
-    const postings = [job('Product Manager, Growth')];
+    const postings = [job('Product Manager, Growth - New Grad')];
     await build(postings)(FAST); // seed
     const run = build(postings); // same data again
 
@@ -144,7 +144,7 @@ describe('pipeline', () => {
   test('flood guard suppresses a re-index instead of sending N pushes', async () => {
     await build([job('seed')])(FAST);
 
-    const many = [job('seed'), ...Array.from({ length: 50 }, (_, i) => job(`Product Manager, Team ${i}`))];
+    const many = [job('seed'), ...Array.from({ length: 50 }, (_, i) => job(`Product Manager, Team ${i} - New Grad`))];
     const run = build(many);
 
     const r = await run(FAST);
@@ -162,7 +162,7 @@ describe('pipeline', () => {
 
     const many = [
       job('seed'),
-      ...Array.from({ length: 40 }, (_, i) => job(`Product Manager, Team ${i}`)),
+      ...Array.from({ length: 40 }, (_, i) => job(`Product Manager, Team ${i} - New Grad`)),
       ...Array.from({ length: 10 }, (_, i) => job(`Warehouse Associate ${i}`)),
     ];
 
@@ -231,9 +231,9 @@ describe('pipeline', () => {
     const run = build(
       [
         wd('seed', 0),
-        wd('Product Manager, Fresh', 0),
-        wd('Product Manager, Three Days Into An Outage', 3),
-        wd('Product Manager, Long Published', 45),
+        wd('Product Manager, Fresh - New Grad', 0),
+        wd('Product Manager, Three Days Into An Outage - New Grad', 3),
+        wd('Product Manager, Long Published - New Grad', 45),
       ],
       full,
     );
@@ -244,7 +244,7 @@ describe('pipeline', () => {
     assert.equal(r.count, 2, 'both the new posting and the one missed during downtime push');
     assert.deepEqual(
       telegram.sent.postings.map((p) => p.posting.title).sort(),
-      ['Product Manager, Fresh', 'Product Manager, Three Days Into An Outage'],
+      ['Product Manager, Fresh - New Grad', 'Product Manager, Three Days Into An Outage - New Grad'],
     );
 
     // The 45-day-old one is still delivered, just quietly — nothing is dropped.
@@ -286,9 +286,9 @@ describe('pipeline', () => {
 
     // Reproduces the production failure: rotating pagination windows surfaced
     // postings 98-193 days old as brand new, and they fired instant pushes.
-    const ancient = job('Applied AI Architect, National Security', { postedAt: Date.now() - 193 * DAY });
-    const alsoOld = job('Chief of Staff', { postedAt: Date.now() - 98 * DAY });
-    const genuinelyNew = job('Product Manager, Growth', { postedAt: Date.now() - 60_000 });
+    const ancient = job('Applied AI Engineer, New Grad', { postedAt: Date.now() - 193 * DAY });
+    const alsoOld = job('Associate Business Operations Analyst', { postedAt: Date.now() - 98 * DAY });
+    const genuinelyNew = job('Product Manager, Growth - New Grad', { postedAt: Date.now() - 60_000 });
     const run = build([job('seed'), ancient, alsoOld, genuinelyNew]);
 
     const r = await run(FAST);
@@ -296,7 +296,7 @@ describe('pipeline', () => {
     assert.equal(r.count, 1, 'only the fresh posting is urgent');
     assert.equal(r.backlog, 2);
     assert.equal(telegram.sent.postings.length, 1);
-    assert.equal(telegram.sent.postings[0].posting.title, 'Product Manager, Growth');
+    assert.equal(telegram.sent.postings[0].posting.title, 'Product Manager, Growth - New Grad');
 
     // Nothing is lost — the old ones still arrive, just quietly.
     assert.equal(telegram.sent.digests.length, 1);
@@ -313,7 +313,7 @@ describe('pipeline', () => {
     const many = [
       job('seed'),
       ...Array.from({ length: 6 }, (_, i) =>
-        job(`Forward Deployed Engineer (City ${i})`, { rawId: `hip-${i}` }),
+        job(`Forward Deployed Engineer, New Grad (City ${i})`, { rawId: `hip-${i}` }),
       ),
     ];
 
@@ -333,7 +333,7 @@ describe('pipeline', () => {
     const mk = (company, i) =>
       makePosting({
         ats: 'greenhouse', tenant: 'acme', company,
-        title: 'Product Manager, Growth', location: 'Austin, TX',
+        title: 'Product Manager, Growth - New Grad', location: 'Austin, TX',
         url: `https://x/${company}${i}`, rawId: `${company}-${i}`,
       });
 
@@ -362,7 +362,7 @@ describe('pipeline', () => {
     // Titles are suffixed "Team N" rather than a bare "N": a trailing digit
     // makes "Data Scientist 5" a numeric seniority ladder, which the taxonomy
     // now correctly excludes, and this case is about batch size not seniority.
-    const many = [job('seed'), ...Array.from({ length: 198 }, (_, i) => job(`Data Scientist, Team ${i}`))];
+    const many = [job('seed'), ...Array.from({ length: 198 }, (_, i) => job(`Data Scientist, Team ${i} - New Grad`))];
 
     const r = await build(many)(SLOW);
 
@@ -399,14 +399,14 @@ describe('pipeline', () => {
     };
     const { processTarget } = createPipeline({
       store, http: {}, filter, telegram, settings, logger: quiet,
-      resolveAdapter: () => fakeAdapter([job('seed'), job('Product Manager, Payments')]),
+      resolveAdapter: () => fakeAdapter([job('seed'), job('Product Manager, Payments - New Grad')]),
     });
 
     await processTarget(FAST);
 
     const row = store.db
       .prepare('SELECT notified FROM seen WHERE title = ?')
-      .get('Product Manager, Payments');
+      .get('Product Manager, Payments - New Grad');
     assert.equal(row.notified, 0, 'must stay un-notified after a delivery failure');
     assert.equal(store.alertsSince(0).length, 0, 'no alert should be recorded');
   });
@@ -421,13 +421,13 @@ describe('pipeline', () => {
     };
     const first = createPipeline({
       store, http: {}, filter, telegram: down, settings, logger: quiet,
-      resolveAdapter: () => fakeAdapter([job('seed'), job('Product Manager, Payments')]),
+      resolveAdapter: () => fakeAdapter([job('seed'), job('Product Manager, Payments - New Grad')]),
     });
     await first.processTarget(FAST);
     assert.equal(store.alertsSince(0).length, 0);
 
     // A later poll can't rediscover it — the row is already "seen".
-    const rediscover = build([job('seed'), job('Product Manager, Payments')]);
+    const rediscover = build([job('seed'), job('Product Manager, Payments - New Grad')]);
     assert.equal((await rediscover(FAST)).outcome, 'no-new');
 
     // The sweep is the only thing that can recover it.
@@ -436,16 +436,16 @@ describe('pipeline', () => {
 
     assert.equal(sent, 1);
     assert.equal(telegram.sent.postings.length, 1);
-    assert.equal(telegram.sent.postings[0].posting.title, 'Product Manager, Payments');
+    assert.equal(telegram.sent.postings[0].posting.title, 'Product Manager, Payments - New Grad');
     assert.equal(
-      store.db.prepare('SELECT notified FROM seen WHERE title = ?').get('Product Manager, Payments')
+      store.db.prepare('SELECT notified FROM seen WHERE title = ?').get('Product Manager, Payments - New Grad')
         .notified,
       1,
     );
   });
 
   test('the retry sweep is a no-op when nothing is pending', async () => {
-    await build([job('Product Manager, Growth')])(FAST);
+    await build([job('Product Manager, Growth - New Grad')])(FAST);
     assert.equal(await buildFull([]).retryPending(), 0);
   });
 

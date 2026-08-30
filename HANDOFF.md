@@ -20,7 +20,11 @@ actually applying.
 
 **Preferences already decided — don't re-litigate these:**
 - Filtering mode is **"wide"** — he triages. Recall over precision. Nothing gets
-  silently dropped; when in doubt the system alerts.
+  silently dropped; when in doubt the system alerts. **This governs role
+  families only.** Career level is a separate axis — see decision 20.
+- **Only explicitly-labelled new-grad roles push to Telegram.** Everything else
+  is dashboard-only. Decided 2026-08-30 after he reported that most alerts were
+  jobs he could not apply for.
 - Alerts go to **Telegram** (bot `@zakijobscraper_bot`).
 - Host target is a **VPS** (in progress, see Current State).
 - He wants **visibility into what the bot is doing**, hence the dashboard.
@@ -89,6 +93,7 @@ src/scheduler.js    in-process loop, jitter, backoff, unschedule
 src/http.js         ETag cache, per-host concurrency, 429/Retry-After
 src/store.js        every SQLite call lives here
 src/filter.js       deterministic title/location classifier
+src/level.js        career-level classifier (newgrad|senior|unknown)
 src/server.js       dashboard API (node:http)
 src/system.js       host + process vitals behind /api/status
 src/dashboard.html  single-file UI, no external resources
@@ -354,6 +359,37 @@ and must never be substituted.
 
 If Oracle stays blocked, the fallback is a ~€4/mo Hetzner box; `deploy/push.ps1`
 works unchanged against any Ubuntu/Debian host.
+
+
+**20. Career level is gated separately from role family, and only labelled
+new-grad roles push.**
+He reported that most alerts were jobs requiring years of experience. Measured
+over 1,152 real alerts: only **18% carried a new-grad label**, ~25% were
+confirmably senior, and 86 obvious leaks reached the phone
+(`Founding AI Engineer`, `Solutions Architect`, `AI LLM Architect`).
+
+Root cause: `mode: wide` deliberately ignored `new_grad_signals`, and most
+mid-level postings carry no rank word at all — "Data Scientist" is typically
+3-8 years and the title says nothing. `seniority_exclude` therefore could not
+separate them.
+
+Why the label and not the years figure: of 1,065 live descriptions only **36%
+state a years figure**, so its absence proves nothing — but every applicable
+posting in the alert history *was* labelled, because employers run separate
+campus pipelines. `src/level.js` classifies newgrad/senior/unknown from the
+title first, consulting the description only to break ties.
+
+Consequences worth knowing:
+- Ashby and Lever already ship `descriptionPlain` in the payload we fetch, so
+  description checks are free there. Greenhouse `?content=true` is **916 KB vs
+  31 KB gzipped (29x)** — never enable it board-wide.
+- A **strong** new-grad label now overrides `seniority_exclude`: in "New Grad
+  Data Scientist, Senior Business Unit" the rank word belongs to the org.
+- Non-pushing levels are recorded with `notified=1`, because `retryPending()`
+  looks for `notified=0` and would otherwise try to deliver them forever.
+- Backtested over the live database: **27% would still push**, and the senior
+  bucket captured every known leak. The dial is `career_level.push_levels` in
+  `config/filters.yml` — adding `unknown` restores most of the old volume.
 
 **Why it matters:** while running on the laptop, sleep produced four multi-hour
 coverage gaps in one day (visible as `TypeError: fetch failed` bursts).

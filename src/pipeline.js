@@ -182,7 +182,9 @@ export function createPipeline({
       // dropped. Classification is pure regex over titles, so this is cheap.
       const tagged = alertable.map((posting) => {
         const evaluation = filter.evaluate(posting, { lane: target.lane });
-        return evaluation.match ? { ...posting, matched: evaluation.families } : posting;
+        return evaluation.match
+          ? { ...posting, matched: evaluation.families, level: evaluation.level }
+          : posting;
       });
       const matchedCount = tagged.filter((p) => p.matched).length;
 
@@ -211,9 +213,45 @@ export function createPipeline({
     if (misses.length) store.recordSeen(misses, { notified: true, lane: target.lane });
     if (!matches.length) return { outcome: 'no-match', considered: alertable.length };
 
+    // --- Career-level gate ----------------------------------------------------
+    // Role family decides whether a posting is interesting; career level decides
+    // whether it can actually be applied for by someone leaving university.
+    // Measured over 1,152 real alerts only 18% carried a new-grad label while
+    // ~25% were confirmably senior, and most mid-level titles carry no rank word
+    // at all — so family matching alone cannot separate them and every
+    // unlabelled 5-year role was being pushed.
+    //
+    // Non-pushable levels are NOT dropped: they are recorded with their level
+    // and appear in the dashboard, they simply never reach Telegram. They are
+    // written with notified=1 because retryPending() looks for notified=0 and
+    // would otherwise try to deliver them forever.
+    const pushable = [];
+    const dashboardOnly = [];
+    for (const m of matches) (m.evaluation.pushable ? pushable : dashboardOnly).push(m);
+
+    if (dashboardOnly.length) {
+      store.recordSeen(
+        dashboardOnly.map(({ posting, evaluation }) => ({
+          ...posting,
+          matched: evaluation.families,
+          level: evaluation.level,
+        })),
+        { notified: true, lane: target.lane },
+      );
+      const byLevel = dashboardOnly.reduce((a, m) => {
+        a[m.evaluation.level] = (a[m.evaluation.level] ?? 0) + 1;
+        return a;
+      }, {});
+      logger.info(`${id}: ${dashboardOnly.length} match(es) held for dashboard ${JSON.stringify(byLevel)}`);
+    }
+
+    if (!pushable.length) {
+      return { outcome: 'dashboard-only', count: 0, dashboardOnly: dashboardOnly.length };
+    }
+
     // Record before delivering, so a crash mid-send can't re-alert on restart.
-    for (const { posting, evaluation } of matches) {
-      store.recordSeen([{ ...posting, matched: evaluation.families }], {
+    for (const { posting, evaluation } of pushable) {
+      store.recordSeen([{ ...posting, matched: evaluation.families, level: evaluation.level }], {
         notified: false,
         lane: target.lane,
       });
@@ -235,7 +273,7 @@ export function createPipeline({
       const cutoff = Date.now() - maxAlertAgeDays * 86_400_000;
       const urgent = [];
       const backlog = [];
-      for (const m of matches) {
+      for (const m of pushable) {
         // A coarse age estimate is checked first and is authoritative when
         // present. Workday deliberately reports postedAt as null (its only date
         // is a string like "Posted 30+ Days Ago"), so without this a month-old
@@ -318,8 +356,8 @@ export function createPipeline({
     //
     // A failed digest deliberately does NOT mark anything notified — the retry
     // sweep picks those rows up instead of losing them.
-    await telegram.sendDigest(matches, { heading: `New from ${target.name ?? target.ats}` });
-    for (const { posting } of matches) {
+    await telegram.sendDigest(pushable, { heading: `New from ${target.name ?? target.ats}` });
+    for (const { posting } of pushable) {
       store.markNotified(posting.fingerprint);
       store.recordAlert(
         posting.fingerprint,
@@ -327,8 +365,8 @@ export function createPipeline({
         'digest',
       );
     }
-    logger.hit?.(`digest: ${matches.length} from ${id}`);
-    return { outcome: 'digest', count: matches.length };
+    logger.hit?.(`digest: ${pushable.length} from ${id}`);
+    return { outcome: 'digest', count: pushable.length, dashboardOnly: dashboardOnly.length };
   }
 
   return { processTarget, retryPending };

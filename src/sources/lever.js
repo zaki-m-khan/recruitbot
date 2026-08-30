@@ -37,6 +37,9 @@ export async function fetchPostings(target, http) {
       url: j.hostedUrl,
       applyUrl: j.applyUrl || j.hostedUrl,
       postedAt: parseWhen(j.createdAt),
+      // Requirements usually live in `additionalPlain`, not the main body.
+      description: `${j.descriptionPlain ?? ''}
+${j.additionalPlain ?? ''}`,
       rawId: j.id,
     }),
   );

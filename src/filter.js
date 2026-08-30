@@ -12,6 +12,7 @@
 
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
+import { LevelClassifier } from './level.js';
 
 const compile = (patterns) => (patterns ?? []).map((p) => new RegExp(p, 'i'));
 const firstMatch = (regexes, text) => regexes.find((re) => re.test(text)) ?? null;
@@ -29,6 +30,12 @@ export class Filter {
     this.newGradSignals = compile(config.new_grad_signals);
     this.seniorityExclude = compile(config.seniority_exclude);
     this.hardExclude = compile(config.hard_exclude);
+
+    // Career level is a separate axis from role family — see level.js. The
+    // new-grad signals above are handed over as WEAK markers: they lose to an
+    // explicit senior word, which is what makes "Associate Director" resolve to
+    // senior instead of entry-level.
+    this.level = new LevelClassifier(config.career_level, this.newGradSignals);
 
     const loc = config.locations ?? {};
     this.locationMode = loc.mode ?? 'none';
@@ -72,8 +79,12 @@ export class Filter {
 
     // 3. Seniority. Applied only to explicit rank words — see the note in
     //    filters.yml about why "manager" must never appear in that list.
+    // An explicit entry-level label outranks a rank word, which in that case
+    // almost always belongs to the org rather than the role.
     const senior = firstMatch(this.seniorityExclude, title);
-    if (senior) return reject(`seniority (${senior.source})`);
+    if (senior && !this.level.hasStrongNewGrad(posting.title ?? '')) {
+      return reject(`seniority (${senior.source})`);
+    }
 
     // 4. Location. Fails open: unknown or remote-only locations are kept.
     //
@@ -96,11 +107,22 @@ export class Filter {
       return reject('balanced mode: aggregator hit without new-grad signal');
     }
 
+    // Career level decides delivery, never whether the posting is kept. A
+    // senior or unknown role still reaches the dashboard; it just never pushes.
+    const level = this.level.classify({
+      title: posting.title ?? '',
+      description: posting.description ?? '',
+    });
+
     return {
       match: true,
       families: hits.map((h) => h.key),
       labels: hits.map((h) => h.label),
       newGrad,
+      level: level.level,
+      levelReason: level.reason,
+      years: level.years,
+      pushable: this.level.shouldPush(level.level),
       score: this.#score({ posting, hits, newGrad, lane }),
       reason: 'matched',
     };
@@ -127,5 +149,9 @@ export class Filter {
 }
 
 function reject(reason) {
-  return { match: false, families: [], labels: [], newGrad: false, score: 0, reason };
+  return {
+    match: false, families: [], labels: [], newGrad: false,
+    level: 'unknown', levelReason: reason, years: null, pushable: false,
+    score: 0, reason,
+  };
 }

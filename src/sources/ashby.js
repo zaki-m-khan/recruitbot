@@ -41,6 +41,8 @@ export async function fetchPostings(target, http) {
         url: j.jobUrl,
         applyUrl: j.applyUrl || j.jobUrl,
         postedAt: parseWhen(j.publishedAt),
+        // Already in the payload; free input for career-level classification.
+        description: j.descriptionPlain ?? '',
         rawId: j.id,
       }),
     );

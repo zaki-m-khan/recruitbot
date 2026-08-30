@@ -116,8 +116,8 @@ export class Store {
       isSeen: this.db.prepare('SELECT 1 FROM seen WHERE fingerprint = ?'),
       insertSeen: this.db.prepare(
         `INSERT OR IGNORE INTO seen
-         (fingerprint, ats, tenant, company, title, location, url, posted_at, first_seen_at, notified, lane, matched)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (fingerprint, ats, tenant, company, title, location, url, posted_at, first_seen_at, notified, lane, matched, level)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ),
       markNotified: this.db.prepare('UPDATE seen SET notified = 1 WHERE fingerprint = ?'),
       upsertSource: this.db.prepare(
@@ -159,6 +159,14 @@ export class Store {
     if (!cols.includes('last_nonempty_at')) {
       this.db.exec('ALTER TABLE sources ADD COLUMN last_nonempty_at INTEGER');
       this.db.exec('UPDATE sources SET last_nonempty_at = last_success_at WHERE last_count > 0');
+    }
+
+    // Career level (see level.js). Existing rows backfill as NULL, which reads
+    // as "predates the classifier" — correct, and the dashboard shows them as
+    // unclassified rather than guessing.
+    const seenCols = this.db.prepare('PRAGMA table_info(seen)').all().map((c) => c.name);
+    if (!seenCols.includes('level')) {
+      this.db.exec('ALTER TABLE seen ADD COLUMN level TEXT');
     }
   }
 
@@ -213,6 +221,7 @@ export class Store {
           flag,
           lane,
           matched ?? (p.matched ? p.matched.join(',') : null),
+          p.level ?? null,
         );
       }
       this.db.exec('COMMIT');
@@ -416,7 +425,7 @@ export class Store {
    * This is the tracker view — only postings that passed the filter appear,
    * never the ~50k that were recorded purely for set-difference.
    */
-  trackedPostings({ status = null, query = null, limit = 200, offset = 0 } = {}) {
+  trackedPostings({ status = null, query = null, level = null, limit = 200, offset = 0 } = {}) {
     const where = ['s.matched IS NOT NULL'];
     const params = [];
 
@@ -431,12 +440,22 @@ export class Store {
       where.push('(s.title LIKE ? OR s.company LIKE ?)');
       params.push(`%${query}%`, `%${query}%`);
     }
+    if (level) {
+      // Rows predating the classifier have level NULL; group them with unknown
+      // so the tracker never hides anything behind a filter.
+      if (level === 'unknown') where.push("COALESCE(s.level,'unknown') = 'unknown'");
+      else {
+        where.push('s.level = ?');
+        params.push(level);
+      }
+    }
 
     params.push(limit, offset);
     return this.db
       .prepare(
         `SELECT s.fingerprint, s.company, s.title, s.location, s.url, s.ats,
                 s.posted_at, s.first_seen_at, s.matched, s.lane,
+                COALESCE(s.level, 'unknown') AS level,
                 COALESCE(a.status,'new') AS status, a.notes, a.recruiter, a.applied_at
          FROM seen s LEFT JOIN applications a ON a.fingerprint = s.fingerprint
          WHERE ${where.join(' AND ')}
@@ -464,6 +483,17 @@ export class Store {
         .get(status).n;
     }
     return this.db.prepare('SELECT COUNT(*) n FROM seen WHERE matched IS NOT NULL').get().n;
+  }
+
+  /** Matched postings grouped by career level, for the dashboard. */
+  levelBreakdown() {
+    const rows = this.db
+      .prepare(
+        `SELECT COALESCE(level,'unknown') AS level, COUNT(*) AS n
+         FROM seen WHERE matched IS NOT NULL GROUP BY 1`,
+      )
+      .all();
+    return Object.fromEntries(rows.map((r) => [r.level, r.n]));
   }
 
   statusBreakdown() {

@@ -129,6 +129,7 @@
 
   <h2>Application tracker</h2>
   <div class="filters" id="filters"></div>
+  <div class="filters" id="levelfilters"></div>
   <div class="filters">
     <input type="search" id="q" placeholder="Search company or title…" autocomplete="off">
     <span class="sub" id="count"></span>
@@ -166,6 +167,7 @@ const api = (p, opts = {}) => fetch(p, {
 }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
 
 let filter = 'open';
+let levelFilter = '';
 let search = '';
 let statuses = [];
 let editing = false;   // pause auto-refresh while a field has focus
@@ -219,9 +221,28 @@ async function loadStats() {
 
   statuses = Object.keys(s.statuses).length ? s.statuses : {};
   renderFilters(s.statuses, s.open);
+  renderLevelFilters(s.levels ?? {});
   document.getElementById('live').style.background = 'var(--good)';
   document.getElementById('livetext').textContent = 'live';
   document.getElementById('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+}
+
+function renderLevelFilters(levels) {
+  // Career level, distinct from application status. 'newgrad' is the only
+  // level that reaches Telegram; the rest live here so nothing is lost.
+  const meta = [
+    ['', 'all levels', ''],
+    ['newgrad', '\u{1F393} new grad', 'these are the ones pushed to your phone'],
+    ['unknown', '\u2753 unclear', 'no level stated either way'],
+    ['senior', '\u26A0\uFE0F senior', 'needs years of experience'],
+  ];
+  document.getElementById('levelfilters').innerHTML = meta.map(([k, label, title]) => {
+    const n = k ? (levels[k] ?? 0) : Object.values(levels).reduce((a, b) => a + b, 0);
+    return `<button class="chip ${levelFilter === k ? 'on' : ''}" data-lvl="${k}" title="${title}">` +
+           `${label}<span class="c">${n}</span></button>`;
+  }).join('');
+  document.querySelectorAll('[data-lvl]').forEach(b =>
+    b.onclick = () => { levelFilter = b.dataset.lvl; loadPostings(); loadStats(); });
 }
 
 function renderFilters(counts, open) {
@@ -252,6 +273,7 @@ async function loadActivity() {
 async function loadPostings() {
   const qs = new URLSearchParams({ status: filter, limit: '200' });
   if (search) qs.set('q', search);
+  if (levelFilter) qs.set('level', levelFilter);
   const { postings, statuses: all } = await api('/api/postings?' + qs);
 
   document.getElementById('count').textContent = postings.length + ' shown';
@@ -259,12 +281,14 @@ async function loadPostings() {
 
   document.getElementById('rows').innerHTML = postings.map(p => {
     const fams = (p.matched || '').split(',').filter(Boolean).map(f => `<span class="tag">${esc(f)}</span>`).join('');
+    const lvl = { newgrad: ['\u{1F393}', 'new grad'], senior: ['\u26A0\uFE0F', 'senior'] }[p.level];
+    const lvlTag = lvl ? `<span class="tag" title="career level">${lvl[0]} ${lvl[1]}</span>` : '';
     const opts = all.map(s => `<option value="${s}" ${p.status === s ? 'selected' : ''}>${s}</option>`).join('');
     const isNew = !seenFps.has(p.fingerprint) && seenFps.size > 0;
     return `<tr data-fp="${p.fingerprint}" class="flash ${isNew ? 'hit' : ''}">
       <td class="co">${esc(p.company)}<div class="meta">${esc(p.ats)}</div></td>
       <td class="ti"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>
-        <div class="meta">${esc(p.location || '')}</div><div>${fams}</div></td>
+        <div class="meta">${esc(p.location || '')}</div><div>${lvlTag}${fams}</div></td>
       <td class="hide-sm meta">${ago(p.first_seen_at)} ago</td>
       <td><select class="s-${p.status}" data-act="status">${opts}</select></td>
       <td class="hide-sm">

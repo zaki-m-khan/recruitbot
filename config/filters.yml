@@ -623,3 +623,98 @@ locations:
     # New Hampshire; "Barcelona · CT · ES" is Catalonia, not Connecticut).
     # Requiring the comma keeps those correctly excluded.
     - ',\s*(AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b'
+
+# ---------------------------------------------------------------------------
+# Career level — a SEPARATE axis from role family.
+#
+# `mode: wide` above governs which *titles* are interesting and stays wide on
+# purpose. This block governs which of them are actually applicable to someone
+# leaving university with internship experience, and therefore which ones are
+# allowed to interrupt with a phone push.
+#
+# Why this exists: measured over 1,152 real alerts, only 18% carried a new-grad
+# label while ~25% were confirmably senior. Most mid-level postings carry no
+# rank word at all ("Data Scientist", "Research Engineer" are typically 3-8
+# years), so the seniority_exclude list above cannot separate them and every
+# unlabelled mid-level role was being pushed.
+#
+# Nothing is dropped by this block. Non-pushing levels are still detected,
+# filtered, stored and shown in the dashboard — they just stay off the phone.
+career_level:
+  # Levels allowed to send ANY Telegram message. Add 'unknown' to restore most
+  # of the old volume without bringing back confirmed-senior roles.
+  push_levels: ['newgrad']
+
+  # A description demanding this many years or more is senior. 3 is deliberate:
+  # measured across 1,065 live descriptions the requirement distribution is
+  # dominated by 5-10 years, and 2 is still reachable straight out of school
+  # with internship experience.
+  max_years_experience: 3
+
+  # Strong markers win over a senior word elsewhere in the title, because that
+  # word usually belongs to the org, not the level ("New Grad Program, Senior
+  # Business Unit"). Everything in `new_grad_signals` above also counts, but
+  # only WEAKLY — it loses to a senior word, which is what makes
+  # "Associate Director" resolve to senior rather than to entry-level.
+  strong_title_markers:
+    - 'new\s?grad'
+    - 'new college grad'
+    - 'college grad'
+    - 'university grad'
+    - 'recent grad'
+    - 'entry[\s-]level'
+    - 'early[\s-]career'
+    - 'early[\s-]careers'
+    - 'early[\s-]in[\s-]career'
+    - '\bcampus\b'
+    - 'class of 202[5-9]'
+    # Bare "Graduate" is a real label, not just "graduate program": TikTok
+    # titles new-grad reqs "Machine Learning Engineer Graduate" and
+    # "Research Scientist Graduate".
+    - '\bgraduates?\b'
+    - '\btrainee\b'
+    # Level-1 ladders, anchored to a role noun. The plain '(I|1)$'
+    # in new_grad_signals only fires at end-of-title, so it missed real
+    # entry-level reqs found in the backtest: "Machine Learning Engineer I,
+    # Network" and "Data Scientist 1 - Full Stack Management Trainee".
+    # Anchoring to the noun avoids matching a stray pronoun "I".
+    - '(engineer|scientist|analyst|developer|designer|manager|associate|consultant|specialist)\s+(?:I|1)\b'
+    - 'juniors?\b'
+    - 'apprentice'
+
+  # Titles that are never applicable to a new grad. These deliberately live
+  # here rather than in `seniority_exclude`: a hard reject would hide them from
+  # the dashboard too, and the rule everywhere else in this system is that
+  # nothing disappears silently — it just stops interrupting.
+  #
+  # Both entries come from measured leaks. "Founding <anything>" was 6 alerts
+  # from one startup in a single day; Architect variants ("Solutions Architect",
+  # "AI LLM Architect", "Resident Solution Architect") accounted for most of the
+  # remaining 86 obvious senior titles that reached the phone.
+  senior_title_markers:
+    - '\bfounding\b'
+    # Guarded on the WHOLE title, not just the preceding word: a lookbehind
+    # only sees "Solutions " in "Associate Solutions Architect" and would
+    # wrongly call that senior.
+    - '^(?!.*\b(?:associate|junior|entry|apprentice|new grad|graduate)\b).*\barchitect'
+    - '\bexpert\b'
+    - '\bveteran\b'
+
+  # Consulted ONLY for titles that said nothing either way. Ashby and Lever
+  # already ship descriptions in the payload we fetch, so this is free there.
+  description_newgrad:
+    - 'recent (college |university )?graduate'
+    - 'new grad'
+    - 'currently (enrolled|pursuing)'
+    - '\b0\s*(?:-|–|to)\s*[12]\s*years'
+    - 'no prior (professional )?experience'
+    - 'final year (of|at)'
+    - 'class of 202[5-9]'
+    - 'graduating (in |by )?202[5-9]'
+
+  # Kept short on purpose: the years figure is a far more reliable senior signal
+  # than prose, and loose phrases here would misfire on ordinary blurb.
+  description_senior:
+    - 'extensive (industry )?experience'
+    - 'proven track record of (leading|managing)'
+    - 'you (have )?(led|managed) a team'

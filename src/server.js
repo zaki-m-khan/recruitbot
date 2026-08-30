@@ -115,6 +115,7 @@ export function createDashboardServer({ store, settings, scheduler = null, logge
           alerts7d: store.alertsSince(week).filter((a) => a.kind !== 'health').length,
           latency: { p50: pct(0.5), p90: pct(0.9), samples: lat.length, backfilled },
           statuses: store.statusBreakdown(),
+          levels: store.levelBreakdown(),
           families: store.familyBreakdown(),
           scheduler: scheduler?.stats() ?? null,
           serverTime: Date.now(),
@@ -138,10 +139,11 @@ export function createDashboardServer({ store, settings, scheduler = null, logge
       if (path === '/api/postings' && req.method === 'GET') {
         const status = url.searchParams.get('status') || null;
         const query = url.searchParams.get('q') || null;
+        const level = url.searchParams.get('level') || null;
         const limit = Math.min(Number(url.searchParams.get('limit')) || 100, 500);
         const offset = Number(url.searchParams.get('offset')) || 0;
         return json(res, 200, {
-          postings: store.trackedPostings({ status, query, limit, offset }),
+          postings: store.trackedPostings({ status, query, level, limit, offset }),
           total: store.trackedCount(status),
           statuses: STATUSES,
         });
