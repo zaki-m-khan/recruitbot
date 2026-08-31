@@ -177,6 +177,56 @@ describe('pipeline', () => {
     assert.match(telegram.sent.notices[0], /40<\/b> matched/);
   });
 
+  test('a big batch of unlabelled roles does not suppress the few real pushes', async () => {
+    // The flood guard counts PUSHABLE postings, not arrivals. An employer
+    // dropping 30 unlabelled mid-level reqs alongside 2 new-grad ones is not a
+    // flood — there are only 2 messages to send. Counting arrivals would
+    // silence exactly the campus drop this system exists to catch.
+    await build([job('seed')])(FAST);
+
+    const many = [
+      job('seed'),
+      // Deliberately never ends in a bare "1": the weak `(I|1)$` marker in
+      // new_grad_signals would read "Team 1" as a level-1 role.
+      ...Array.from({ length: 30 }, (_, i) => job(`Data Scientist, Group ${i} Platform`)),
+      job('Data Scientist, New Grad'),
+      job('Associate Product Manager, University Graduate'),
+    ];
+
+    const r = await build(many)(FAST);
+
+    assert.notEqual(r.outcome, 'flood', '32 arrivals with 2 pushable is not a flood');
+    assert.equal(r.outcome, 'alerted');
+    assert.equal(telegram.sent.postings.length, 2, 'both new-grad roles still push');
+    assert.equal(telegram.sent.notices.length, 0, 'no flood notice');
+    assert.equal(store.trackedCount(), 32, 'and everything matched is still tracked');
+  });
+
+  test('a genuine flood of pushable postings is still suppressed', async () => {
+    await build([job('seed')])(FAST);
+    const many = [job('seed'), ...Array.from({ length: 40 }, (_, i) => job(`Data Scientist ${i}, New Grad`))];
+
+    const r = await build(many)(FAST);
+
+    assert.equal(r.outcome, 'flood');
+    assert.equal(r.pushable, 40);
+    assert.equal(telegram.sent.postings.length, 0, 'no individual pushes during a flood');
+    assert.equal(telegram.sent.notices.length, 1);
+  });
+
+  test('an all-unlabelled batch is dashboard-only, never a flood', async () => {
+    // Observed live: Applied Materials produced 34 arrivals and 23 matches,
+    // none of them pushable.
+    await build([job('seed')])(FAST);
+    const many = [job('seed'), ...Array.from({ length: 30 }, (_, i) => job(`Customer Engineer - C${i}`))];
+
+    const r = await build(many)(FAST);
+
+    assert.equal(r.outcome, 'dashboard-only');
+    assert.equal(telegram.sent.postings.length, 0);
+    assert.equal(telegram.sent.notices.length, 0, 'not a flood — nothing was going to be sent');
+  });
+
   test('Workday rotation churn is suppressed by the age gate', async () => {
     const wd = (title, ageDays) => {
       const p = makePosting({

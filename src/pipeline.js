@@ -166,42 +166,10 @@ export function createPipeline({
     }
     if (!alertable.length) return { outcome: 'all-stale', stale: staleOnes.length };
 
-    // --- Flood guard ----------------------------------------------------------
-    // A board re-indexing or changing its id scheme looks exactly like hundreds
-    // of new jobs. Never turn that into hundreds of pushes.
-    const floodLimit =
-      target.lane === 'slow' ? settings.floodThresholdSlow ?? settings.floodThreshold : settings.floodThreshold;
-    if (alertable.length > floodLimit) {
-      // Classify before recording, even though nothing will be delivered.
-      //
-      // Suppression is about not firing N pushes — it is not licence to hide the
-      // postings. Recorded without `matched`, they are absent from the dashboard
-      // as well as from Telegram, so a genuinely good role caught up in a
-      // re-index disappears with only a count left behind. That contradicts the
-      // rule the rest of the pipeline is built on: nothing gets silently
-      // dropped. Classification is pure regex over titles, so this is cheap.
-      const tagged = alertable.map((posting) => {
-        const evaluation = filter.evaluate(posting, { lane: target.lane });
-        return evaluation.match
-          ? { ...posting, matched: evaluation.families, level: evaluation.level }
-          : posting;
-      });
-      const matchedCount = tagged.filter((p) => p.matched).length;
-
-      store.recordSeen(tagged, { notified: true, lane: target.lane });
-      logger.warn(
-        `flood guard: ${id} reported ${alertable.length} new postings (${matchedCount} matched), suppressed`,
-      );
-      await telegram.sendNotice(
-        `🌊 <b>Flood guard</b>\n<code>${id}</code> returned ${alertable.length} new postings in one poll ` +
-          `(threshold ${floodLimit}). Suppressed — likely a re-index, not real hiring.\n` +
-          `<b>${matchedCount}</b> matched the filter and are waiting in the dashboard.`,
-      );
-      store.recordAlert(id, null, 'flood');
-      return { outcome: 'flood', count: alertable.length, matched: matchedCount };
-    }
-
     // --- Classify -------------------------------------------------------------
+    // Runs BEFORE the flood guard, because the guard needs to know how many
+    // postings would actually be delivered. Classification is pure regex over
+    // titles, so ordering it first costs nothing.
     const matches = [];
     const misses = [];
     for (const posting of alertable) {
@@ -209,7 +177,6 @@ export function createPipeline({
       if (evaluation.match) matches.push({ posting, evaluation });
       else misses.push(posting);
     }
-
     if (misses.length) store.recordSeen(misses, { notified: true, lane: target.lane });
     if (!matches.length) return { outcome: 'no-match', considered: alertable.length };
 
@@ -243,6 +210,42 @@ export function createPipeline({
         return a;
       }, {});
       logger.info(`${id}: ${dashboardOnly.length} match(es) held for dashboard ${JSON.stringify(byLevel)}`);
+    }
+
+    // --- Flood guard ----------------------------------------------------------
+    // A board re-indexing or changing its id scheme looks exactly like hundreds
+    // of new jobs. Never turn that into hundreds of pushes.
+    //
+    // Counted on PUSHABLE postings, not on everything new. The guard exists to
+    // cap how many messages get sent, and since the career-level gate only ~a
+    // quarter of matches can send one. Counting raw arrivals would suppress a
+    // legitimate campus drop: an employer posting 30 new-grad reqs at once in
+    // October is exactly the event this system exists to catch, and the old
+    // count would have silenced all of it. Observed live on Applied Materials,
+    // where 34 arrivals and 23 matches contained zero pushable postings.
+    const floodLimit =
+      target.lane === 'slow' ? settings.floodThresholdSlow ?? settings.floodThreshold : settings.floodThreshold;
+    if (pushable.length > floodLimit) {
+      store.recordSeen(
+        pushable.map(({ posting, evaluation }) => ({
+          ...posting,
+          matched: evaluation.families,
+          level: evaluation.level,
+        })),
+        { notified: true, lane: target.lane },
+      );
+      logger.warn(
+        `flood guard: ${id} reported ${alertable.length} new postings (${pushable.length} pushable), suppressed`,
+      );
+      await telegram.sendNotice(
+        `🌊 <b>Flood guard</b>
+<code>${id}</code> produced ${pushable.length} pushable postings in one poll ` +
+          `(threshold ${floodLimit}). Suppressed — likely a re-index, not real hiring.
+` +
+          `<b>${matches.length}</b> matched the filter and are waiting in the dashboard.`,
+      );
+      store.recordAlert(id, null, 'flood');
+      return { outcome: 'flood', count: alertable.length, matched: matches.length, pushable: pushable.length };
     }
 
     if (!pushable.length) {

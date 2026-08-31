@@ -418,6 +418,21 @@ coverage gaps in one day (visible as `TypeError: fetch failed` bursts).
    roles that no family matches. Most are market-specific and non-US, but the
    unqualified one is a plausible target — a taxonomy gap, not a bug.
 
+**21. The flood guard counts PUSHABLE postings, not arrivals.**
+The guard exists to cap how many Telegram messages get sent. Since decision 20
+only ~a quarter of matches can send one, so counting raw arrivals over-suppresses.
+
+The failure this prevents is specific and seasonal: an employer dropping 30
+new-grad reqs at once in October is precisely the event this system exists to
+catch, and an arrival-based count would have silenced all of it as a "re-index".
+
+Observed live on Applied Materials — 34 arrivals, 23 matched, **zero pushable**
+(all "Customer Engineer - C1" duplicates across sites). Nothing was lost that
+time, which is exactly why it was worth fixing before it mattered.
+
+Classification therefore now runs BEFORE the flood check rather than inside it.
+That also removed a duplicate `filter.evaluate()` pass.
+
 ---
 
 ## Running it
