@@ -66,7 +66,20 @@ families:
       - 'deployment strategist'   # Palantir's name for this role
       - 'deployed engineer'
       - 'deployed product'
-      - 'field engineer'
+      # 'field engineer' REMOVED — it was pure noise.
+      #
+      # Measured over the live corpus it matched 15 postings and not one was a
+      # software role: GE Healthcare imaging technicians (x7), AECOM mechanical,
+      # ConeTec geology, SOCOTEC construction inspection, Weatherford oilfield,
+      # SpaceX site development, Turner & Townsend construction. A title-only
+      # guard could not separate them either — GE Healthcare's is literally
+      # "Field Engineer 1".
+      #
+      # It was added for Palantir-style roles, but Palantir titles those
+      # "Deployment Strategist" and "Forward Deployed Software Engineer", which
+      # the patterns above already cover. Databricks does title its solutions
+      # role "Field Engineer"; if such a miss ever shows up, restore this with a
+      # required software/data qualifier rather than bare.
 
   solutions:
     label: Solutions / Customer Eng
