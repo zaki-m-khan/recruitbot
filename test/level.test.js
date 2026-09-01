@@ -88,6 +88,37 @@ describe('career level — precedence', () => {
     assert.equal(r.pushable, false);
   });
 
+  test('"Associate Manager" is a management rung, not entry-level', () => {
+    // Live false positive: DoorDash pushed several "Associate Manager, Strategy
+    // & Operations" reqs, which are 3-5 year roles.
+    for (const t of [
+      'Associate Manager, Marketplace - Strategy & Operations',
+      'Associate Manager, Strategy and Operations - Fraud',
+      'Full Stack AI Engineer Associate Manager',
+    ]) {
+      const r = level(t);
+      assert.equal(r.level, 'senior', `${t} got ${r.level}`);
+      assert.equal(r.pushable, false);
+    }
+  });
+
+  test('the flagship "Associate Product Manager" survives that guard', () => {
+    // The senior noun must follow `associate` immediately; "Product" sits
+    // between, so the APM family is untouched. This is the single most
+    // important title in the whole taxonomy.
+    for (const t of [
+      'Associate Product Manager',
+      'Associate Product Manager (APM) 2027',
+      'Associate Technical Product Manager',
+      'Associate Data Scientist',
+      'Associate Forward Deployed Engineer',
+    ]) {
+      const r = level(t);
+      assert.equal(r.level, 'newgrad', `${t} got ${r.level}`);
+      assert.equal(r.pushable, true);
+    }
+  });
+
   test('an entry-level prefix rescues an otherwise-senior architect title', () => {
     assert.equal(level('Associate Solutions Architect').level, 'newgrad');
     assert.equal(level('Solutions Architect').level, 'senior');

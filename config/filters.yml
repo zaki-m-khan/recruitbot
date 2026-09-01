@@ -712,6 +712,13 @@ career_level:
     - '^(?!.*\b(?:associate|junior|entry|apprentice|new grad|graduate)\b).*\barchitect'
     - '\bexpert\b'
     - '\bveteran\b'
+    # "Associate Manager" is a management rung (3-5 years at DoorDash), not an
+    # entry-level one, but the weak `associate` marker was reading it as new
+    # grad. The senior noun must follow `associate` IMMEDIATELY, so the flagship
+    # "Associate Product Manager" is untouched — "Product" sits between them.
+    # 6 of 92 associate titles in the live corpus were this shape, nearly all
+    # DoorDash "Associate Manager, Strategy & Operations".
+    - '\bassociate\s+(?:manager|principal|partner|director|vice president|head)\b'
 
   # Consulted ONLY for titles that said nothing either way. Ashby and Lever
   # already ship descriptions in the payload we fetch, so this is free there.
