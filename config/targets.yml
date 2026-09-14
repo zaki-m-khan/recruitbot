@@ -53,6 +53,143 @@ targets:
     tenant: discord       # 46
     tier: 1
     manual: true
+  # Verified reachable during the top-company probe but never wired in. All
+  # run new-grad programs; the number is the live posting count when probed.
+  - name: Datadog
+    ats: greenhouse
+    tenant: datadog   # 448
+    tier: 1
+    manual: true
+  - name: MongoDB
+    ats: greenhouse
+    tenant: mongodb   # 404
+    tier: 1
+    manual: true
+  - name: Cloudflare
+    ats: greenhouse
+    tenant: cloudflare# 306
+    tier: 1
+    manual: true
+  - name: Waymo
+    ats: greenhouse
+    tenant: waymo     # 356
+    tier: 1
+    manual: true
+  - name: Zscaler
+    ats: greenhouse
+    tenant: zscaler   # 347
+    tier: 1
+    manual: true
+  - name: Okta
+    ats: greenhouse
+    tenant: okta      # 346
+    tier: 1
+    manual: true
+  - name: Brex
+    ats: greenhouse
+    tenant: brex      # 288
+    tier: 1
+    manual: true
+  - name: Samsara
+    ats: greenhouse
+    tenant: samsara   # 268
+    tier: 1
+    manual: true
+  - name: GitLab
+    ats: greenhouse
+    tenant: gitlab    # 218
+    tier: 1
+    manual: true
+  - name: Block
+    ats: greenhouse
+    tenant: block     # 191
+    tier: 1
+    manual: true
+  - name: Epic Games
+    ats: greenhouse
+    tenant: epicgames # 166
+    tier: 1
+    manual: true
+  - name: Lyft
+    ats: greenhouse
+    tenant: lyft      # 165
+    tier: 1
+    manual: true
+  - name: Riot Games
+    ats: greenhouse
+    tenant: riotgames # 163
+    tier: 1
+    manual: true
+  - name: Asana
+    ats: greenhouse
+    tenant: asana     # 126
+    tier: 1
+    manual: true
+  - name: Instacart
+    ats: greenhouse
+    tenant: instacart # 123
+    tier: 1
+    manual: true
+  - name: Gusto
+    ats: greenhouse
+    tenant: gusto     # 86
+    tier: 1
+    manual: true
+  - name: Duolingo
+    ats: greenhouse
+    tenant: duolingo  # 80
+    tier: 1
+    manual: true
+  - name: Carta
+    ats: greenhouse
+    tenant: carta     # 60
+    tier: 1
+    manual: true
+  - name: SoFi
+    ats: greenhouse
+    tenant: sofi      # 60
+    tier: 1
+    manual: true
+  - name: Dropbox
+    ats: greenhouse
+    tenant: dropbox   # 39
+    tier: 1
+    manual: true
+  - name: Betterment
+    ats: greenhouse
+    tenant: betterment# 31
+    tier: 1
+    manual: true
+  - name: Ramp
+    ats: ashby
+    tenant: ramp      # 135
+    tier: 1
+    manual: true
+  - name: Nubank
+    ats: ashby
+    tenant: nubank    # 115
+    tier: 1
+    manual: true
+  - name: Benchling
+    ats: ashby
+    tenant: benchling # 55
+    tier: 1
+    manual: true
+  - name: Zoox
+    ats: lever
+    tenant: zoox      # 242
+    tier: 1
+    manual: true
+  - name: Wealthfront
+    ats: lever
+    tenant: wealthfront# 22
+    tier: 1
+    manual: true
+  - name: Wise
+    ats: smartrecruiters
+    tenant: wise      # 423
+    tier: 1
+    manual: true
   # Own careers stacks, not one of the five ATSes — see src/sources/.
   - name: Amazon
     ats: amazon
