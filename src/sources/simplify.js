@@ -17,7 +17,7 @@
  * the fast-lane target list gets built without hand-configuration.
  */
 
-import { makePosting, parseWhen, joinLocations } from '../normalize.js';
+import { makePosting, parseWhen, joinLocations, canonicalIdentity } from '../normalize.js';
 
 export const ats = 'simplify';
 
@@ -31,18 +31,27 @@ export async function fetchPostings(target, http) {
   const rows = Array.isArray(res.json) ? res.json : [];
   const postings = rows
     .filter((r) => r.active && r.is_visible !== false && r.url)
-    .map((r) =>
-      makePosting({
-        ats,
-        tenant: 'newgrad',
+    .map((r) => {
+      // When the listing links into an ATS we have a direct adapter for, take
+      // on THAT identity so the fingerprint is the one the fast lane produces.
+      // A job caught on the Greenhouse board at 8:00 AM must not become "new"
+      // again when the aggregator lists it at 11:00 — that duplicate is what
+      // made a 27-second detection look like a three-hour miss.
+      //
+      // Delivery is still governed by the target's lane (slow -> digest), and
+      // `lane` on the seen row still records that this came via the aggregator.
+      const ident = canonicalIdentity(r.url);
+      return makePosting({
+        ats: ident?.ats ?? ats,
+        tenant: ident?.tenant ?? 'newgrad',
         company: r.company_name,
         title: r.title,
         location: joinLocations(r.locations ?? []),
         url: r.url,
         postedAt: parseWhen(r.date_posted),
-        rawId: r.id,
-      }),
-    );
+        rawId: ident?.rawId ?? r.id,
+      });
+    });
 
   return { notModified: false, postings };
 }

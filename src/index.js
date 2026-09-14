@@ -35,6 +35,7 @@ const telegram = new Telegram({
   token: settings.telegramToken,
   chatId: settings.telegramChatId,
   dryRun: settings.dryRun,
+  statusNotices: settings.telegramStatusNotices,
   logger,
 });
 

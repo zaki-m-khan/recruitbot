@@ -55,6 +55,10 @@ export function loadSettings(env = process.env) {
     maxConcurrentPolls: num(env.MAX_CONCURRENT_POLLS, defaultConcurrency()),
 
     dryRun: env.DRY_RUN === '1' || env.DRY_RUN === 'true',
+    // Operational messages on Telegram (health alarms, flood guard, daily
+    // summary). Off by default — the phone is for job postings. They are
+    // always written to the log and reflected in the dashboard regardless.
+    telegramStatusNotices: env.TELEGRAM_STATUS_NOTICES === '1' || env.TELEGRAM_STATUS_NOTICES === 'true',
     dbPath: env.DB_PATH ?? 'data/radar.db',
 
     // Dashboard. Defaults to loopback so it is only reachable over an SSH

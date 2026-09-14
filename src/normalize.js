@@ -31,6 +31,66 @@ export function fingerprint(ats, tenant, rawId) {
   return createHash('sha1').update(`${ats}:${tenant}:${rawId}`).digest('hex').slice(0, 16);
 }
 
+/**
+ * Recover a fast-lane identity from a posting URL, so that an aggregator row
+ * pointing at a Greenhouse/Lever/Ashby/SmartRecruiters/Workday job fingerprints
+ * IDENTICALLY to the row the direct adapter produces.
+ *
+ * Without this the same job is "new" twice. Observed: Robinhood's Associate
+ * Product Manager (New Grad) was caught on the Greenhouse board 27 seconds after
+ * posting and pushed at 8:00 AM; SimplifyJobs surfaced the same req three hours
+ * later under a different fingerprint and it went out again as a digest —
+ * which read as "the bot was three hours late" when it had actually been early.
+ *
+ * Each branch mirrors exactly what the corresponding adapter uses as rawId:
+ * Greenhouse `j.id` (numeric), Lever and Ashby `j.id` (uuid), SmartRecruiters
+ * `j.id` (numeric), Workday `bulletFields[0]` (the requisition id, which the
+ * public URL carries as a trailing `_JR1234567`).
+ *
+ * @returns {{ats:string, tenant:string, rawId:string}|null}
+ */
+export function canonicalIdentity(rawUrl) {
+  let u;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase();
+  const seg = u.pathname.split('/').filter(Boolean);
+
+  let m;
+  if (host.endsWith('greenhouse.io') && seg[0] && seg[0] !== 'embed') {
+    // boards.greenhouse.io/{tenant}/jobs/{id}  ·  job-boards.greenhouse.io/{tenant}/jobs/{id}
+    if ((m = u.pathname.match(/\/jobs\/(\d+)/))) return { ats: 'greenhouse', tenant: seg[0], rawId: m[1] };
+  }
+  if (host.endsWith('lever.co') && seg.length >= 2) {
+    // jobs.lever.co/{tenant}/{uuid}
+    if (/^[0-9a-f-]{36}$/i.test(seg[1])) return { ats: 'lever', tenant: seg[0], rawId: seg[1] };
+  }
+  if (host.endsWith('ashbyhq.com') && seg.length >= 2) {
+    // jobs.ashbyhq.com/{tenant}/{uuid}
+    if (/^[0-9a-f-]{36}$/i.test(seg[1])) return { ats: 'ashby', tenant: seg[0], rawId: seg[1] };
+  }
+  if (host === 'jobs.smartrecruiters.com' && seg.length >= 2) {
+    // jobs.smartrecruiters.com/{tenant}/{id}
+    if (/^\d+$/.test(seg[1])) return { ats: 'smartrecruiters', tenant: seg[0], rawId: seg[1] };
+  }
+  if (host.endsWith('myworkdayjobs.com')) {
+    // {tenant}.wdN.myworkdayjobs.com/[locale/]{site}/job/{location}/{slug}_{REQID}[-N]
+    //
+    // The URL carries a posting-revision suffix ("JR2017419-1") that
+    // bulletFields[0] does not ("JR2017419"). Verified on three live NVIDIA
+    // reqs; the suffix must be dropped or the fingerprints never line up.
+    const tenant = host.split('.')[0];
+    const last = seg[seg.length - 1] ?? '';
+    if (tenant && seg.includes('job') && (m = last.match(/_([A-Z]{1,4}\d{4,}[A-Z]*)(?:-\d+)?$/))) {
+      return { ats: 'workday', tenant, rawId: m[1] };
+    }
+  }
+  return null;
+}
+
 /** Build a Posting, filling in derived fields. */
 export function makePosting({
   ats,

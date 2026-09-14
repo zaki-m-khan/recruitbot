@@ -17,6 +17,8 @@ import { join } from 'node:path';
 import * as workday from '../src/sources/workday.js';
 import * as amazon from '../src/sources/amazon.js';
 import * as eightfold from '../src/sources/eightfold.js';
+import * as simplify from '../src/sources/simplify.js';
+import { canonicalIdentity, fingerprint } from '../src/normalize.js';
 import { loadTargets, loadEmployerExcludes, isExcludedEmployer } from '../src/config.js';
 import { Filter } from '../src/filter.js';
 
@@ -262,6 +264,68 @@ describe('eightfold adapter', () => {
 
     assert.equal(n, 1);
     assert.equal(postings.length, 1);
+  });
+});
+
+describe('cross-source identity', () => {
+  test('an aggregator row for a Greenhouse job fingerprints like the Greenhouse adapter', () => {
+    // Robinhood's APM (New Grad) was caught on the board at 8:00 AM and pushed;
+    // SimplifyJobs listed the same req at 11:00 under its own id and it went out
+    // again — reading as "three hours late" when it had been 27 seconds early.
+    const direct = fingerprint('greenhouse', 'robinhood', '8199973');
+    for (const url of [
+      'https://boards.greenhouse.io/robinhood/jobs/8199973?t=gh_src=&gh_jid=8199973',
+      'https://boards.greenhouse.io/robinhood/jobs/8199973',
+      'https://job-boards.greenhouse.io/robinhood/jobs/8199973',
+    ]) {
+      const i = canonicalIdentity(url);
+      assert.equal(fingerprint(i.ats, i.tenant, i.rawId), direct, url);
+    }
+  });
+
+  test('every direct adapter\'s id scheme is recovered from its public URL', () => {
+    assert.deepEqual(canonicalIdentity('https://jobs.lever.co/palantir/ac978161-6f46-4f6b-ad9e-a258e642751c'),
+      { ats: 'lever', tenant: 'palantir', rawId: 'ac978161-6f46-4f6b-ad9e-a258e642751c' });
+    assert.deepEqual(canonicalIdentity('https://jobs.ashbyhq.com/openai/8fb1615c-34bf-47c4-a1d1-b7b2f836bbd3'),
+      { ats: 'ashby', tenant: 'openai', rawId: '8fb1615c-34bf-47c4-a1d1-b7b2f836bbd3' });
+    assert.deepEqual(canonicalIdentity('https://jobs.smartrecruiters.com/Visa/744000133907678'),
+      { ats: 'smartrecruiters', tenant: 'Visa', rawId: '744000133907678' });
+  });
+
+  test('the Workday posting-revision suffix is dropped to match bulletFields[0]', () => {
+    // The URL says JR2017419-1; the adapter keys on JR2017419. Verified live.
+    const i = canonicalIdentity(
+      'https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite/job/Applied-AI-Innovation-Engineer_JR2024203-1',
+    );
+    assert.deepEqual(i, { ats: 'workday', tenant: 'nvidia', rawId: 'JR2024203' });
+  });
+
+  test('an unrecognised careers site keeps the aggregator identity', () => {
+    assert.equal(canonicalIdentity('https://careers.bcg.com/global/en/job/59068'), null);
+    assert.equal(canonicalIdentity('not a url'), null);
+  });
+
+  test('the simplify adapter adopts the canonical identity when it can', async () => {
+    const http = {
+      async fetchJson() {
+        return {
+          notModified: false,
+          json: [
+            { id: 'sj-1', active: true, company_name: 'Robinhood', title: 'APM New Grad',
+              url: 'https://boards.greenhouse.io/robinhood/jobs/8199973', locations: ['NYC'], date_posted: 1757865600 },
+            { id: 'sj-2', active: true, company_name: 'BCG', title: 'FDE AI Scientist - Campus',
+              url: 'https://careers.bcg.com/global/en/job/59068', locations: ['Boston'], date_posted: 1757865600 },
+          ],
+        };
+      },
+    };
+
+    const { postings } = await simplify.fetchPostings({ ats: 'simplify', tenant: 'newgrad' }, http);
+
+    assert.equal(postings[0].fingerprint, fingerprint('greenhouse', 'robinhood', '8199973'));
+    assert.equal(postings[0].company, 'Robinhood', 'the aggregator\'s display name is kept');
+    assert.equal(postings[1].ats, 'simplify', 'unknown sites fall back to the aggregator identity');
+    assert.equal(postings[1].rawId, 'sj-2');
   });
 });
 

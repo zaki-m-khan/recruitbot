@@ -393,6 +393,33 @@ describe('pipeline', () => {
     assert.equal(r.capped, 0);
   });
 
+  test('a job already caught on its board is not re-alerted when the aggregator lists it', async () => {
+    // The Robinhood duplicate: pushed from Greenhouse at 8:00, then sent AGAIN
+    // as a digest at 11:00 because SimplifyJobs carried a different fingerprint.
+    // With canonical identity the aggregator row IS the Greenhouse row.
+    const direct = makePosting({
+      ats: 'greenhouse', tenant: 'robinhood', company: 'Robinhood',
+      title: 'Associate Product Manager (New Grad)', location: 'Menlo Park, CA',
+      url: 'https://boards.greenhouse.io/robinhood/jobs/8199973', rawId: '8199973',
+    });
+    store.registerSource('greenhouse:robinhood', 'greenhouse', 'robinhood', 1);
+    const rh = { ats: 'greenhouse', tenant: 'robinhood', name: 'Robinhood', lane: 'fast', tier: 1 };
+    await build([job('seed')])(rh);
+    await build([job('seed'), direct])(rh); // pushed once here
+
+    // Same req arriving via the aggregator, identity already resolved.
+    const viaAggregator = makePosting({
+      ats: 'greenhouse', tenant: 'robinhood', company: 'Robinhood',
+      title: 'Associate Product Manager New Grad', location: 'Menlo Park, CA · NYC',
+      url: 'https://boards.greenhouse.io/robinhood/jobs/8199973', rawId: '8199973',
+    });
+    await build([job('seed')])(SLOW);
+    const r = await build([job('seed'), viaAggregator])(SLOW);
+
+    assert.equal(r.outcome, 'no-new', 'the aggregator copy is recognised as already seen');
+    assert.equal(telegram.sent.digests.length, 0, 'and nothing is sent a second time');
+  });
+
   test('a posting with no publish time still pushes (fail open)', async () => {
     await build([job('seed')])(FAST);
     const undated = job('Associate Product Manager'); // postedAt is null

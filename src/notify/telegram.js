@@ -38,10 +38,21 @@ function humanAge(ms) {
 }
 
 export class Telegram {
-  constructor({ token, chatId, dryRun = false, minGapMs = 1100, logger = console } = {}) {
+  constructor({
+    token,
+    chatId,
+    dryRun = false,
+    // Operational chatter (health alarms, flood guard, daily summary) is off by
+    // default: the phone is for job postings. Everything still lands in the log
+    // and the dashboard; this only decides whether it also interrupts a human.
+    statusNotices = false,
+    minGapMs = 1100,
+    logger = console,
+  } = {}) {
     this.token = token;
     this.chatId = chatId;
     this.dryRun = dryRun;
+    this.statusNotices = statusNotices;
     this.minGapMs = minGapMs;
     this.log = logger;
     this.chain = Promise.resolve(); // serialises all sends
@@ -173,8 +184,18 @@ export class Telegram {
     if (buf.length > 1) await this.sendMessage(buf.join('\n'), { silent });
   }
 
-  /** Operational message (health alarms, flood guard, daily summary). */
+  /**
+   * Operational message (health alarms, flood guard, daily summary).
+   *
+   * Suppressed unless `statusNotices` is on. The text is still logged, so the
+   * information is never lost — it just stops competing with job alerts for
+   * attention on the phone. Job postings never come through here.
+   */
   sendNotice(text, { silent = true } = {}) {
+    if (!this.statusNotices) {
+      this.log.info(`status notice (not sent to Telegram): ${text.replace(/<[^>]+>/g, '').split('\n')[0]}`);
+      return Promise.resolve();
+    }
     return this.sendMessage(text, { silent });
   }
 

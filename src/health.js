@@ -17,7 +17,13 @@ export class Health {
     this.settings = settings;
     this.scheduler = scheduler;
     this.log = logger;
-    this.alarmed = new Set();
+    // One set per check. They used to share one, and checkDarkSources cleared
+    // every id it did not recognise as dark — which included every empty-source
+    // alarm, every five minutes. checkEmptySources then re-raised them on the
+    // hour. Result: the same "12 sources returning nothing" message, every hour
+    // on the hour, for two weeks. 340 messages.
+    this.darkAlarmed = new Set();
+    this.emptyAlarmed = new Set();
     this.timers = [];
   }
 
@@ -39,16 +45,16 @@ export class Health {
     // Only alarm on sources that have failed repeatedly. A single blip inside
     // the window is normal and not worth waking anyone up for.
     const serious = dark.filter((d) => d.consecutive_failures >= 3);
-    const fresh = serious.filter((d) => !this.alarmed.has(d.id));
+    const fresh = serious.filter((d) => !this.darkAlarmed.has(d.id));
 
     // Clear alarms for sources that recovered.
-    for (const id of [...this.alarmed]) {
-      if (!serious.some((d) => d.id === id)) this.alarmed.delete(id);
+    for (const id of [...this.darkAlarmed]) {
+      if (!serious.some((d) => d.id === id)) this.darkAlarmed.delete(id);
     }
 
     if (!fresh.length) return;
 
-    for (const d of fresh) this.alarmed.add(d.id);
+    for (const d of fresh) this.darkAlarmed.add(d.id);
 
     const lines = fresh
       .slice(0, 15)
@@ -76,14 +82,13 @@ export class Health {
    */
   async checkEmptySources() {
     const empty = this.store.emptySources(this.settings.emptySourceHours ?? 24);
-    const key = (d) => `empty:${d.id}`;
-    const fresh = empty.filter((d) => !this.alarmed.has(key(d)));
+    const fresh = empty.filter((d) => !this.emptyAlarmed.has(d.id));
 
-    for (const id of [...this.alarmed]) {
-      if (id.startsWith('empty:') && !empty.some((d) => key(d) === id)) this.alarmed.delete(id);
+    for (const id of [...this.emptyAlarmed]) {
+      if (!empty.some((d) => d.id === id)) this.emptyAlarmed.delete(id);
     }
     if (!fresh.length) return;
-    for (const d of fresh) this.alarmed.add(key(d));
+    for (const d of fresh) this.emptyAlarmed.add(d.id);
 
     const lines = fresh
       .slice(0, 15)

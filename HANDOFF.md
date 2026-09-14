@@ -333,6 +333,30 @@ Capping by company rather than collapsing similar titles is deliberate:
 jobs, and any normalisation clever enough to merge cities will eventually
 merge those. Nothing is dropped; the overflow is digested.
 
+**22. An aggregator row adopts the identity of the board it links to.**
+SimplifyJobs rows used to fingerprint as `simplify:newgrad:<id>`, so a job the
+fast lane had already caught became "new" again when the aggregator listed it
+hours later. Robinhood's Associate Product Manager (New Grad) was pushed from
+the Greenhouse board **27 seconds** after posting at 8:00 AM, then re-sent as a
+digest at 11:04 — which read as "the bot was three hours late" when it had
+been early. `canonicalIdentity(url)` in normalize.js recovers `{ats, tenant,
+rawId}` from a Greenhouse/Lever/Ashby/SmartRecruiters/Workday URL using each
+adapter's own id scheme, and the simplify adapter takes that identity on when
+it resolves. Delivery is still governed by the target's lane. Workday URLs
+carry a `-1` revision suffix that `bulletFields[0]` does not — verified on
+three live NVIDIA reqs — so it is stripped or the fingerprints never match.
+
+**23. Status notices no longer go to Telegram.**
+The phone is for job postings. Health alarms, flood-guard notices and the
+daily summary go through `Telegram.sendNotice`, which now logs and returns
+unless `TELEGRAM_STATUS_NOTICES=1`. Nothing is lost — it is all in the journal
+and the dashboard. The trigger was a bug of mine: health.js kept ONE `alarmed`
+set for both checks, and `checkDarkSources` cleared every id it did not
+recognise as dark — which was every empty-source alarm, every five minutes.
+`checkEmptySources` then re-raised them on the hour. The same "12 sources
+returning nothing" message went out every hour for two weeks: **340 times**.
+Each check now owns its own set.
+
 ---
 
 ## Current state (as of handoff)
